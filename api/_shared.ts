@@ -108,7 +108,9 @@ export function requireOwner(request: ApiRequest) {
   const supplied = authorization?.startsWith('Bearer ') ? authorization.slice(7) : ''
   const expectedHash = createHash('sha256').update(expected).digest()
   const suppliedHash = createHash('sha256').update(supplied).digest()
-  if (!timingSafeEqual(expectedHash, suppliedHash)) throw new ApiError(401, 'That pairing code is not valid.')
+  if (expectedHash.length !== suppliedHash.length || !timingSafeEqual(expectedHash, suppliedHash)) {
+    throw new ApiError(401, 'That pairing code is not valid.')
+  }
 }
 
 export function requireMethod(request: ApiRequest, allowed: string[]) {
