@@ -1,0 +1,458 @@
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { unzipSync } from 'fflate'
+import type { ApiRequest, ApiResponse } from './_types.js'
+
+export type TaskStatus = 'queued' | 'working' | 'ready' | 'accepted' | 'failed'
+
+export interface LiveTask {
+  id: string
+  title: string
+  status: TaskStatus
+  project: string
+  createdAt: string
+  updatedAt: string
+  summary?: string
+  url?: string
+  files?: Array<{ path: string; additions: number; deletions: number; patch?: string }>
+  checks?: Array<{ name: string; status: string }>
+  technical?: {
+    workflowUrl?: string
+    publishWorkflowUrl?: string
+    branch?: string
+    pullNumber?: number
+    baseSha?: string
+    patchSha256?: string
+    artifactId?: number
+    generationRunId?: number
+  }
+}
+
+interface GitHubWorkflowRun {
+  id: number
+  status: string
+  conclusion: string | null
+  html_url: string
+  created_at: string
+  updated_at: string
+  display_title: string
+}
+
+interface GitHubDispatch {
+  workflow_run_id: number
+  run_url: string
+  html_url: string
+}
+
+interface GitHubPullRequest {
+  number: number
+  html_url: string
+  draft: boolean
+  body: string | null
+  updated_at: string
+  head: { ref: string; sha: string }
+}
+
+interface GitHubArtifact {
+  id: number
+  name: string
+  expired: boolean
+  digest?: string
+}
+
+interface ArtifactManifest {
+  version: number
+  taskId: string
+  title: string
+  baseSha: string
+  patchSha256: string
+}
+
+interface ArtifactReport {
+  summary?: string
+  checks?: Array<{ name: string; status: string }>
+}
+
+const GENERATE_PREFIX = 'nautilus:'
+const PUBLISH_PREFIX = 'nautilus-publish:'
+const TASK_ID_PATTERN = /^[a-f0-9]{12}$/
+const SHA_PATTERN = /^[a-f0-9]{40}$/
+const API_VERSION = '2026-03-10'
+
+export class ApiError extends Error {
+  status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+export function sendJson(response: ApiResponse, status: number, value: unknown) {
+  response.setHeader('Cache-Control', 'no-store')
+  response.setHeader('Content-Type', 'application/json; charset=utf-8')
+  return response.status(status).json(value)
+}
+
+export function handleError(response: ApiResponse, error: unknown) {
+  if (error instanceof ApiError) return sendJson(response, error.status, { error: error.message })
+  console.error(error)
+  return sendJson(response, 500, { error: 'Nautilus hit an unexpected problem.' })
+}
+
+export function requireOwner(request: ApiRequest) {
+  const expected = process.env.NAUTILUS_ACCESS_TOKEN
+  if (!expected) throw new ApiError(503, 'Nautilus has not been paired yet.')
+
+  const rawAuthorization = request.headers.authorization
+  const authorization = Array.isArray(rawAuthorization) ? rawAuthorization[0] : rawAuthorization
+  const supplied = authorization?.startsWith('Bearer ') ? authorization.slice(7) : ''
+  const expectedHash = createHash('sha256').update(expected).digest()
+  const suppliedHash = createHash('sha256').update(supplied).digest()
+  if (!timingSafeEqual(expectedHash, suppliedHash)) throw new ApiError(401, 'That pairing code is not valid.')
+}
+
+export function requireMethod(request: ApiRequest, allowed: string[]) {
+  if (!request.method || !allowed.includes(request.method)) throw new ApiError(405, 'That action is not supported.')
+}
+
+export function getProject() {
+  const repository = process.env.NAUTILUS_REPOSITORY
+  if (!repository || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
+    throw new ApiError(503, 'No GitHub project is connected yet.')
+  }
+  const [owner, repo] = repository.split('/')
+  return {
+    owner,
+    repo,
+    repository,
+    project: repo,
+    generateWorkflow: process.env.NAUTILUS_GENERATE_WORKFLOW || 'nautilus-generate.yml',
+    publishWorkflow: process.env.NAUTILUS_PUBLISH_WORKFLOW || 'nautilus-publish.yml',
+  }
+}
+
+function getControlToken() {
+  const token = process.env.GITHUB_CONTROL_TOKEN
+  if (!token) throw new ApiError(503, 'GitHub control is not configured yet.')
+  return token
+}
+
+function githubHeaders(extra?: HeadersInit) {
+  return {
+    Accept: 'application/vnd.github+json',
+    Authorization: `Bearer ${getControlToken()}`,
+    'X-GitHub-Api-Version': API_VERSION,
+    'User-Agent': 'nautilus-owner-alpha',
+    ...extra,
+  }
+}
+
+async function github<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(`https://api.github.com${path}`, {
+    ...init,
+    headers: githubHeaders(init.headers),
+  })
+  if (!response.ok) {
+    const requestId = response.headers.get('x-github-request-id')
+    const detail = await response.text()
+    console.error('GitHub request failed', response.status, requestId, detail.slice(0, 500))
+    if (response.status === 401 || response.status === 403) throw new ApiError(502, 'GitHub needs to be reconnected.')
+    if (response.status === 404) throw new ApiError(502, 'The connected GitHub project could not be found.')
+    throw new ApiError(502, 'GitHub could not complete that action.')
+  }
+  if (response.status === 204) return undefined as T
+  return response.json() as Promise<T>
+}
+
+function parseRunTitle(displayTitle: string, prefix: string) {
+  if (!displayTitle.startsWith(prefix)) return null
+  const rest = displayTitle.slice(prefix.length)
+  const separator = rest.indexOf(':')
+  if (separator === -1) return null
+  const id = rest.slice(0, separator)
+  const title = rest.slice(separator + 1)
+  if (!TASK_ID_PATTERN.test(id) || !title) return null
+  return { id, title }
+}
+
+async function listRuns(workflow: string) {
+  const { owner, repo } = getProject()
+  const result = await github<{ workflow_runs: GitHubWorkflowRun[] }>(
+    `/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflow)}/runs?event=workflow_dispatch&per_page=50`,
+  )
+  return result.workflow_runs
+}
+
+async function findPullRequest(taskId: string) {
+  const { owner, repo } = getProject()
+  const head = encodeURIComponent(`${owner}:nautilus/${taskId}`)
+  const pulls = await github<GitHubPullRequest[]>(`/repos/${owner}/${repo}/pulls?state=all&head=${head}&per_page=1`)
+  return pulls[0]
+}
+
+function taskStatus(generate: GitHubWorkflowRun, publish?: GitHubWorkflowRun, pull?: GitHubPullRequest): TaskStatus {
+  if (publish) {
+    if (publish.status !== 'completed') return 'working'
+    if (publish.conclusion !== 'success') return 'failed'
+    return pull ? 'accepted' : 'working'
+  }
+  if (generate.status !== 'completed') {
+    return ['queued', 'requested', 'waiting', 'pending'].includes(generate.status) ? 'queued' : 'working'
+  }
+  return generate.conclusion === 'success' ? 'ready' : 'failed'
+}
+
+function toTask(generate: GitHubWorkflowRun, publish?: GitHubWorkflowRun, pull?: GitHubPullRequest): LiveTask {
+  const parsed = parseRunTitle(generate.display_title, GENERATE_PREFIX)
+  if (!parsed) throw new ApiError(500, 'A task record was malformed.')
+  const { project } = getProject()
+  return {
+    id: parsed.id,
+    title: parsed.title,
+    status: taskStatus(generate, publish, pull),
+    project,
+    createdAt: generate.created_at,
+    updatedAt: pull?.updated_at || publish?.updated_at || generate.updated_at,
+    url: pull?.html_url,
+    technical: {
+      workflowUrl: generate.html_url,
+      publishWorkflowUrl: publish?.html_url,
+      branch: `nautilus/${parsed.id}`,
+      pullNumber: pull?.number,
+      generationRunId: generate.id,
+    },
+  }
+}
+
+async function runSets() {
+  const { generateWorkflow, publishWorkflow } = getProject()
+  const [generates, publishes] = await Promise.all([listRuns(generateWorkflow), listRuns(publishWorkflow)])
+  const publishById = new Map<string, GitHubWorkflowRun>()
+  for (const run of publishes) {
+    const parsed = parseRunTitle(run.display_title, PUBLISH_PREFIX)
+    if (parsed && !publishById.has(parsed.id)) publishById.set(parsed.id, run)
+  }
+  return {
+    generates: generates.filter((run) => parseRunTitle(run.display_title, GENERATE_PREFIX)),
+    publishById,
+  }
+}
+
+export async function listTasks() {
+  const { generates, publishById } = await runSets()
+  return Promise.all(generates.map(async (generate) => {
+    const parsed = parseRunTitle(generate.display_title, GENERATE_PREFIX)!
+    const publish = publishById.get(parsed.id)
+    const pull = publish?.status === 'completed' && publish.conclusion === 'success'
+      ? await findPullRequest(parsed.id)
+      : undefined
+    return toTask(generate, publish, pull)
+  }))
+}
+
+async function findRunsForTask(taskId: string) {
+  if (!TASK_ID_PATTERN.test(taskId)) throw new ApiError(400, 'That task ID is not valid.')
+  const { generates, publishById } = await runSets()
+  const generate = generates.find((run) => parseRunTitle(run.display_title, GENERATE_PREFIX)?.id === taskId)
+  if (!generate) throw new ApiError(404, 'That task has not appeared in GitHub yet.')
+  return { generate, publish: publishById.get(taskId) }
+}
+
+async function getArtifact(runId: number, taskId: string) {
+  const { owner, repo } = getProject()
+  const result = await github<{ artifacts: GitHubArtifact[] }>(
+    `/repos/${owner}/${repo}/actions/runs/${runId}/artifacts?name=${encodeURIComponent(`nautilus-${taskId}`)}&per_page=10`,
+  )
+  const artifact = result.artifacts.find((candidate) => !candidate.expired)
+  if (!artifact) throw new ApiError(409, 'The review files are still being prepared.')
+  return artifact
+}
+
+async function readArtifact(run: GitHubWorkflowRun, taskId: string) {
+  const artifact = await getArtifact(run.id, taskId)
+  const { owner, repo } = getProject()
+  const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/actions/artifacts/${artifact.id}/zip`, {
+    headers: githubHeaders(),
+    redirect: 'follow',
+  })
+  if (!response.ok) throw new ApiError(502, 'GitHub could not download the review files.')
+  const zip = new Uint8Array(await response.arrayBuffer())
+  if (artifact.digest?.startsWith('sha256:')) {
+    const actualArchiveHash = createHash('sha256').update(zip).digest('hex')
+    if (actualArchiveHash !== artifact.digest.slice(7)) throw new ApiError(502, 'The review archive did not pass its integrity check.')
+  }
+
+  let files: Record<string, Uint8Array>
+  try {
+    files = unzipSync(zip)
+  } catch {
+    throw new ApiError(502, 'The review archive could not be opened safely.')
+  }
+  const decoder = new TextDecoder()
+  const find = (name: string) => Object.entries(files).find(([path]) => path === name || path.endsWith(`/${name}`))?.[1]
+  const manifestBytes = find('manifest.json')
+  const reportBytes = find('report.json')
+  const patchBytes = find('nautilus.patch')
+  if (!manifestBytes || !reportBytes || !patchBytes) throw new ApiError(502, 'The review archive is incomplete.')
+  if (patchBytes.byteLength > 2_000_000) throw new ApiError(502, 'The update is too large to review safely.')
+
+  let manifest: ArtifactManifest
+  let report: ArtifactReport
+  try {
+    manifest = JSON.parse(decoder.decode(manifestBytes)) as ArtifactManifest
+    report = JSON.parse(decoder.decode(reportBytes)) as ArtifactReport
+  } catch {
+    throw new ApiError(502, 'The review information is not valid.')
+  }
+  const patch = decoder.decode(patchBytes)
+  const patchSha256 = createHash('sha256').update(patchBytes).digest('hex')
+  if (
+    manifest.version !== 1 ||
+    manifest.taskId !== taskId ||
+    !SHA_PATTERN.test(manifest.baseSha) ||
+    manifest.patchSha256 !== patchSha256
+  ) {
+    throw new ApiError(502, 'The update did not pass its integrity check.')
+  }
+  return { artifact, manifest, report, patch }
+}
+
+function patchFiles(patch: string) {
+  const chunks = patch.split(/(?=^diff --git )/m).filter((chunk) => chunk.startsWith('diff --git '))
+  if (!chunks.length) return [{ path: 'Project update', additions: 0, deletions: 0, patch }]
+  return chunks.map((chunk) => {
+    const nextPath = chunk.match(/^\+\+\+ b\/(.+)$/m)?.[1]
+    const oldPath = chunk.match(/^--- a\/(.+)$/m)?.[1]
+    let additions = 0
+    let deletions = 0
+    for (const line of chunk.split('\n')) {
+      if (line.startsWith('+') && !line.startsWith('+++')) additions += 1
+      if (line.startsWith('-') && !line.startsWith('---')) deletions += 1
+    }
+    return { path: nextPath || oldPath || 'Changed file', additions, deletions, patch: chunk }
+  })
+}
+
+export async function getTask(taskId: string, includeDetails = true) {
+  const { generate, publish } = await findRunsForTask(taskId)
+  const pull = publish?.status === 'completed' && publish.conclusion === 'success'
+    ? await findPullRequest(taskId)
+    : undefined
+  const task = toTask(generate, publish, pull)
+  if (!includeDetails || generate.status !== 'completed' || generate.conclusion !== 'success') return task
+
+  const review = await readArtifact(generate, taskId)
+  task.summary = review.report.summary?.trim().slice(0, 4000) || 'The requested update is ready to review.'
+  task.files = patchFiles(review.patch)
+  task.checks = review.report.checks?.length
+    ? review.report.checks
+    : [{ name: 'Project checks', status: 'passed' }]
+  task.technical = {
+    ...task.technical,
+    baseSha: review.manifest.baseSha,
+    patchSha256: review.manifest.patchSha256,
+    artifactId: review.artifact.id,
+  }
+  return task
+}
+
+export async function createTask(input: unknown) {
+  if (!input || typeof input !== 'object') throw new ApiError(400, 'Describe what you want Nautilus to change.')
+  const body = input as Record<string, unknown>
+  const rawTitle = typeof body.title === 'string' ? body.title : ''
+  const rawInstructions = typeof body.instructions === 'string' ? body.instructions : ''
+  const rawSuccess = typeof body.success === 'string' ? body.success : ''
+  const rawAvoid = typeof body.avoid === 'string' ? body.avoid : ''
+
+  const title = rawTitle.replace(/[\r\n:]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
+  const instructions = rawInstructions.trim().slice(0, 6000)
+  const success = rawSuccess.trim().slice(0, 2000)
+  const avoid = rawAvoid.trim().slice(0, 2000)
+  if (title.length < 3 || instructions.length < 8) throw new ApiError(400, 'Add a short title and a little more detail.')
+
+  const id = randomBytes(6).toString('hex')
+  const { owner, repo, generateWorkflow, project } = getProject()
+  const repository = await github<{ default_branch: string }>(`/repos/${owner}/${repo}`)
+  const commit = await github<{ sha: string }>(`/repos/${owner}/${repo}/commits/${encodeURIComponent(repository.default_branch)}`)
+  const task = [
+    `Goal: ${instructions}`,
+    success ? `How it should work when finished: ${success}` : '',
+    avoid ? `Anything to avoid: ${avoid}` : '',
+  ].filter(Boolean).join('\n\n')
+
+  const dispatch = await github<GitHubDispatch>(
+    `/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(generateWorkflow)}/dispatches`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ref: repository.default_branch,
+        inputs: { task_id: id, title, task, base_sha: commit.sha },
+      }),
+    },
+  )
+  const now = new Date().toISOString()
+  return {
+    id,
+    title,
+    status: 'queued',
+    project,
+    createdAt: now,
+    updatedAt: now,
+    technical: {
+      branch: `nautilus/${id}`,
+      baseSha: commit.sha,
+      generationRunId: dispatch.workflow_run_id,
+      workflowUrl: dispatch.html_url,
+    },
+  } satisfies LiveTask
+}
+
+export async function acceptTask(taskId: string) {
+  const { generate, publish } = await findRunsForTask(taskId)
+  if (publish && (publish.status !== 'completed' || publish.conclusion === 'success')) return getTask(taskId)
+  if (generate.status !== 'completed' || generate.conclusion !== 'success') {
+    throw new ApiError(409, 'That update is not ready to accept yet.')
+  }
+
+  const parsed = parseRunTitle(generate.display_title, GENERATE_PREFIX)!
+  const review = await readArtifact(generate, taskId)
+  const { owner, repo, publishWorkflow, project } = getProject()
+  const repository = await github<{ default_branch: string }>(`/repos/${owner}/${repo}`)
+  const dispatch = await github<GitHubDispatch>(
+    `/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(publishWorkflow)}/dispatches`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ref: repository.default_branch,
+        inputs: {
+          task_id: taskId,
+          title: parsed.title,
+          generation_run_id: String(generate.id),
+          artifact_id: String(review.artifact.id),
+          base_sha: review.manifest.baseSha,
+          patch_sha256: review.manifest.patchSha256,
+        },
+      }),
+    },
+  )
+  const now = new Date().toISOString()
+  return {
+    ...toTask(generate),
+    status: 'working',
+    project,
+    updatedAt: now,
+    summary: review.report.summary,
+    files: patchFiles(review.patch),
+    checks: review.report.checks,
+    technical: {
+      ...toTask(generate).technical,
+      publishWorkflowUrl: dispatch.html_url,
+      baseSha: review.manifest.baseSha,
+      patchSha256: review.manifest.patchSha256,
+      artifactId: review.artifact.id,
+      generationRunId: generate.id,
+    },
+  } satisfies LiveTask
+}

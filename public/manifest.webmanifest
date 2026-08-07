@@ -1,0 +1,17 @@
+{
+  "name": "Nautilus — build from anywhere",
+  "short_name": "Nautilus",
+  "description": "Ask Nautilus to prepare safe code updates from your phone while your computer is off.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#061519",
+  "theme_color": "#061519",
+  "icons": [
+    {
+      "src": "/nautilus-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

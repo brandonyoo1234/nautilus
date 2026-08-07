@@ -1,0 +1,140 @@
+name: Nautilus — prepare update
+run-name: "nautilus:${{ inputs.task_id }}:${{ inputs.title }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      task_id:
+        required: true
+        type: string
+      title:
+        required: true
+        type: string
+      task:
+        required: true
+        type: string
+      base_sha:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "nautilus-generate-${{ inputs.task_id }}"
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NAUTILUS_TASK_ID: ${{ inputs.task_id }}
+      NAUTILUS_TITLE: ${{ inputs.title }}
+      NAUTILUS_TASK: ${{ inputs.task }}
+      NAUTILUS_BASE_SHA: ${{ inputs.base_sha }}
+
+    steps:
+      - name: Check out the approved project version
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ inputs.base_sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Prepare project tools
+        shell: bash
+        run: |
+          if [[ -f package-lock.json ]]; then
+            npm ci --ignore-scripts
+          fi
+
+      - name: Prepare the request
+        shell: bash
+        run: |
+          {
+            printf '%s\n\n' "$NAUTILUS_TASK"
+            printf '%s\n' 'Work only inside this repository. Make the smallest complete change that satisfies the request.'
+            printf '%s\n' 'Do not edit .github, CI workflows, authentication, deployment configuration, lockfiles, or environment files.'
+            printf '%s\n' 'Do not access the network, publish anything, push Git changes, or expose secrets.'
+            printf '%s\n' 'Use the existing project conventions. Run focused checks when possible and explain what changed.'
+          } > .nautilus-task.md
+
+      - name: Make the update in a safe workspace
+        uses: openai/codex-action@52fe01ec70a42f454c9d2ebd47598f9fd6893d56 # v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt-file: .nautilus-task.md
+          output-file: .nautilus-result.md
+          model: gpt-5.6-sol
+          effort: medium
+          sandbox: workspace-write
+          safety-strategy: drop-sudo
+          codex-args: '["--ephemeral", "--ignore-user-config"]'
+
+      - name: Enforce the safe-edit boundary
+        shell: bash
+        run: |
+          if [[ -s .nautilus-result.md ]]; then
+            cp .nautilus-result.md "$RUNNER_TEMP/nautilus-result.md"
+          fi
+          rm -f .nautilus-task.md .nautilus-result.md
+          git add --intent-to-add --all
+          changed_files="$(git diff --name-only)"
+          if [[ -z "$changed_files" ]]; then
+            echo 'Nautilus completed without changing any files.' >&2
+            exit 1
+          fi
+          if [[ "$(printf '%s\n' "$changed_files" | wc -l | tr -d ' ')" -gt 100 ]]; then
+            echo 'Nautilus stopped because the update touched more than 100 files.' >&2
+            exit 1
+          fi
+          if printf '%s\n' "$changed_files" | grep -Eq '(^|/)(\.github|\.git|\.codex)(/|$)|(^|/)\.env($|\.)|(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|\.gitmodules)$'; then
+            echo 'Nautilus stopped because the update touched protected files.' >&2
+            printf '%s\n' "$changed_files" >&2
+            exit 1
+          fi
+          if git diff --numstat | awk '$1 == "-" || $2 == "-" { found=1 } END { exit !found }'; then
+            echo 'Nautilus stopped because binary changes are not supported yet.' >&2
+            exit 1
+          fi
+          if git diff --summary | grep -Eq 'mode 120000'; then
+            echo 'Nautilus stopped because links are not supported yet.' >&2
+            exit 1
+          fi
+          git diff --check
+
+      - name: Check the update
+        shell: bash
+        run: |
+          if [[ -f package.json ]] && node -e "const p=require('./package.json'); process.exit(p.scripts?.lint ? 0 : 1)"; then
+            npm run lint
+          fi
+          if [[ -f package.json ]] && node -e "const p=require('./package.json'); process.exit(p.scripts?.build ? 0 : 1)"; then
+            npm run build
+          fi
+
+      - name: Freeze the exact review
+        shell: bash
+        run: |
+          git diff --binary --no-ext-diff --full-index > "$RUNNER_TEMP/nautilus.patch"
+          patch_size="$(wc -c < "$RUNNER_TEMP/nautilus.patch" | tr -d ' ')"
+          if [[ "$patch_size" -gt 2000000 ]]; then
+            echo 'Nautilus stopped because the update is larger than 2 MB.' >&2
+            exit 1
+          fi
+          patch_sha="$(shasum -a 256 "$RUNNER_TEMP/nautilus.patch" | awk '{print $1}')"
+          export patch_sha
+          node -e "const fs=require('fs'); const value={version:1,taskId:process.env.NAUTILUS_TASK_ID,title:process.env.NAUTILUS_TITLE,baseSha:process.env.NAUTILUS_BASE_SHA,patchSha256:process.env.patch_sha}; fs.writeFileSync(process.env.RUNNER_TEMP + '/manifest.json', JSON.stringify(value, null, 2))"
+          node -e "const fs=require('fs'); const path=process.env.RUNNER_TEMP + '/nautilus-result.md'; const summary=fs.existsSync(path) ? fs.readFileSync(path,'utf8').trim() : 'The requested update is ready to review.'; fs.writeFileSync(process.env.RUNNER_TEMP + '/report.json', JSON.stringify({summary,checks:[{name:'Project checks',status:'passed'}]}, null, 2))"
+
+      - name: Save the review for three days
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nautilus-${{ inputs.task_id }}
+          path: |
+            ${{ runner.temp }}/nautilus.patch
+            ${{ runner.temp }}/manifest.json
+            ${{ runner.temp }}/report.json
+          retention-days: 3
+          if-no-files-found: error

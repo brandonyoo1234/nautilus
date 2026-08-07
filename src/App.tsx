@@ -1,0 +1,925 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  Activity,
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Cloud,
+  Code2,
+  Copy,
+  FileCode2,
+  FolderGit2,
+  Home,
+  Info,
+  Layers3,
+  LoaderCircle,
+  LockKeyhole,
+  MessageSquare,
+  MonitorOff,
+  RefreshCw,
+  Search,
+  Send,
+  Settings,
+  ShieldCheck,
+  Sparkles,
+  TestTube2,
+  X,
+  Zap,
+} from 'lucide-react'
+
+type Page = 'home' | 'tasks' | 'settings'
+type LiveStatus = 'queued' | 'working' | 'ready' | 'accepted' | 'failed'
+type ConnectionPhase = 'checking' | 'unpaired' | 'connected' | 'unavailable'
+type ProductMode = 'welcome' | 'live' | 'demo'
+
+type LiveFile = {
+  path: string
+  additions: number
+  deletions: number
+  patch?: string
+}
+
+type LiveCheck = {
+  name: string
+  status: string
+}
+
+type LiveTask = {
+  id: string
+  title: string
+  status: LiveStatus
+  project: string
+  createdAt: string
+  updatedAt: string
+  summary?: string | string[]
+  url?: string
+  files?: LiveFile[]
+  checks?: LiveCheck[]
+  technical?: {
+    workflowUrl?: string
+    branch?: string
+    pullNumber?: number
+  }
+}
+
+type SessionState = {
+  phase: ConnectionPhase
+  project?: string
+  message?: string
+}
+
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
+
+const TOKEN_KEY = 'nautilus-access-token'
+
+const sampleTasks: LiveTask[] = [
+  {
+    id: 'sample-ready',
+    title: 'Fix the checkout bar on small screens',
+    status: 'ready',
+    project: 'Sample Storefront',
+    createdAt: new Date(Date.now() - 1000 * 60 * 28).toISOString(),
+    updatedAt: new Date(Date.now() - 1000 * 60 * 8).toISOString(),
+    summary: [
+      'Stopped the checkout button from covering content on small screens.',
+      'Kept the tablet and desktop layouts unchanged.',
+      'Added a check so the problem does not return unnoticed.',
+    ],
+    checks: [
+      { name: 'Small-screen checkout', status: 'passed' },
+      { name: 'Existing tests', status: 'passed' },
+      { name: 'Code quality', status: 'passed' },
+    ],
+    files: [
+      {
+        path: 'src/checkout/CheckoutBar.tsx',
+        additions: 18,
+        deletions: 7,
+        patch: '  const safeArea = useSafeAreaInsets()\n- const bottomOffset = 16\n+ const bottomOffset = Math.max(safeArea.bottom, 16)\n  return <CheckoutBar bottom={bottomOffset} />',
+      },
+      {
+        path: 'tests/checkout.mobile.spec.ts',
+        additions: 34,
+        deletions: 0,
+        patch: '+ test("keeps the checkout action above the safe area", async () => {\n+   await page.setViewportSize({ width: 390, height: 844 })\n+   await expect(checkoutAction).toBeVisible()\n+ })',
+      },
+    ],
+    technical: { branch: 'nautilus/mobile-checkout', workflowUrl: '#' },
+  },
+  {
+    id: 'sample-accepted',
+    title: 'Make image loading more resilient',
+    status: 'accepted',
+    project: 'Sample Storefront',
+    createdAt: new Date(Date.now() - 1000 * 60 * 60 * 25).toISOString(),
+    updatedAt: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
+    summary: 'Added a useful fallback and retry behavior when product images fail to load.',
+    checks: [{ name: 'Image loading behavior', status: 'passed' }],
+    technical: { branch: 'nautilus/image-retry', pullNumber: 42 },
+  },
+]
+
+function readInitialToken() {
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const pairedToken = hash.get('pair')?.trim()
+  if (pairedToken) {
+    window.localStorage.setItem(TOKEN_KEY, pairedToken)
+    hash.delete('pair')
+    const nextHash = hash.toString()
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${nextHash ? `#${nextHash}` : ''}`)
+    return pairedToken
+  }
+  return window.localStorage.getItem(TOKEN_KEY)?.trim() || null
+}
+
+async function apiRequest<T>(path: string, token: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(options?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...options?.headers,
+    },
+  })
+  if (!response.ok) throw new Error(`Request failed (${response.status})`)
+  const contentType = response.headers.get('content-type') ?? ''
+  if (!contentType.includes('application/json')) throw new Error('Nautilus API is not configured')
+  return response.json() as Promise<T>
+}
+
+function NautilusMark({ size = 36 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 96 96" aria-hidden="true" className="brand-mark">
+      <defs>
+        <linearGradient id={`mark-bg-${size}`} x1="12" y1="8" x2="80" y2="88" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#143B42" />
+          <stop offset="1" stopColor="#071A20" />
+        </linearGradient>
+        <linearGradient id={`mark-line-${size}`} x1="21" y1="18" x2="76" y2="76" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#B6FFF0" />
+          <stop offset=".55" stopColor="#62E6C4" />
+          <stop offset="1" stopColor="#EAA67A" />
+        </linearGradient>
+      </defs>
+      <rect width="96" height="96" rx="28" fill={`url(#mark-bg-${size})`} />
+      <path
+        d="M48 19c-17 0-30 13-30 29s13 29 30 29c15 0 27-10 27-24 0-13-10-23-23-23-11 0-20 8-20 19 0 9 7 16 16 16 8 0 14-6 14-13 0-6-5-11-11-11-5 0-9 4-9 9 0 4 3 7 7 7 3 0 6-2 6-5"
+        fill="none"
+        stroke={`url(#mark-line-${size})`}
+        strokeWidth="6"
+        strokeLinecap="round"
+      />
+      <circle cx="54" cy="49" r="3.5" fill="#FFD0B6" />
+    </svg>
+  )
+}
+
+function useDialogFocus(open: boolean, onClose: () => void) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const previous = document.activeElement as HTMLElement | null
+    const dialog = ref.current
+    dialog?.querySelector<HTMLElement>('input, button, textarea, [href]')?.focus()
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+      if (event.key !== 'Tab' || !dialog) return
+      const focusable = [...dialog.querySelectorAll<HTMLElement>('input, button, textarea, [href], summary')].filter((item) => !item.hasAttribute('disabled'))
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', handleKey)
+    return () => {
+      document.removeEventListener('keydown', handleKey)
+      previous?.focus()
+    }
+  }, [onClose, open])
+  return ref
+}
+
+function App() {
+  const [page, setPage] = useState<Page>('home')
+  const [accessToken, setAccessToken] = useState<string | null>(() => readInitialToken())
+  const [session, setSession] = useState<SessionState>({ phase: 'checking' })
+  const [demoMode, setDemoMode] = useState(false)
+  const [liveTasks, setLiveTasks] = useState<LiveTask[]>([])
+  const [demoTasks, setDemoTasks] = useState<LiveTask[]>(sampleTasks)
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
+  const [tasksLoading, setTasksLoading] = useState(false)
+  const [tasksError, setTasksError] = useState<string | null>(null)
+  const [pairOpen, setPairOpen] = useState(false)
+  const [acceptTask, setAcceptTask] = useState<LiveTask | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
+
+  const mode: ProductMode = demoMode ? 'demo' : session.phase === 'connected' ? 'live' : 'welcome'
+  const tasks = mode === 'demo' ? demoTasks : liveTasks
+  const selectedTask = selectedTaskId ? tasks.find((task) => task.id === selectedTaskId) : undefined
+  const project = mode === 'demo' ? 'Sample Storefront' : session.project
+
+  const verifySession = useCallback(async (token: string | null) => {
+    if (!token) {
+      setSession({ phase: 'unpaired' })
+      return false
+    }
+    setSession({ phase: 'checking' })
+    try {
+      const result = await apiRequest<{ connected: boolean; project: string }>('/api/session', token)
+      if (!result.connected) {
+        setSession({ phase: 'unpaired', message: 'This pairing code is not connected to a project yet.' })
+        return false
+      }
+      setSession({ phase: 'connected', project: result.project || 'Connected project' })
+      setDemoMode(false)
+      return true
+    } catch {
+      setSession({ phase: 'unavailable', message: 'The Nautilus service could not be reached. You can still explore the demo.' })
+      return false
+    }
+  }, [])
+
+  useEffect(() => {
+    void verifySession(accessToken)
+  }, [accessToken, verifySession])
+
+  useEffect(() => {
+    const handleInstallPrompt = (event: Event) => {
+      event.preventDefault()
+      setInstallPrompt(event as InstallPromptEvent)
+    }
+    window.addEventListener('beforeinstallprompt', handleInstallPrompt)
+    return () => window.removeEventListener('beforeinstallprompt', handleInstallPrompt)
+  }, [])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 3600)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  useEffect(() => {
+    if (mode !== 'demo') return
+    const working = demoTasks.filter((task) => task.status === 'queued' || task.status === 'working')
+    if (!working.length) return
+    const timers = working.map((task) => window.setTimeout(() => {
+      setDemoTasks((current) => current.map((item) => item.id === task.id ? {
+        ...item,
+        status: 'ready',
+        updatedAt: new Date().toISOString(),
+        summary: [
+          'Made the requested change in the sample project.',
+          'Kept unrelated parts of the project unchanged.',
+          'Checked the update and prepared it for your review.',
+        ],
+        checks: [{ name: 'Requested behavior', status: 'passed' }, { name: 'Existing checks', status: 'passed' }],
+        files: sampleTasks[0].files,
+        technical: { branch: `nautilus/${item.id.slice(-6)}` },
+      } : item))
+      setToast('Your demo update is ready to review.')
+    }, 6500))
+    return () => timers.forEach(window.clearTimeout)
+  }, [demoTasks, mode])
+
+  useEffect(() => {
+    if (mode !== 'live' || !accessToken) return
+    let cancelled = false
+    const poll = async (showLoading = false) => {
+      if (showLoading) setTasksLoading(true)
+      try {
+        const result = await apiRequest<{ tasks: LiveTask[] }>('/api/tasks', accessToken)
+        if (cancelled) return
+        setLiveTasks(result.tasks ?? [])
+        setTasksError(null)
+        if (selectedTaskId) {
+          const detail = await apiRequest<{ task: LiveTask }>(`/api/task?id=${encodeURIComponent(selectedTaskId)}`, accessToken)
+          if (!cancelled) setLiveTasks((current) => upsertTask(current, detail.task))
+        }
+      } catch {
+        if (!cancelled) setTasksError('Could not refresh tasks. Nautilus will keep trying.')
+      } finally {
+        if (!cancelled) setTasksLoading(false)
+      }
+    }
+    void poll(true)
+    const timer = window.setInterval(() => void poll(false), 5000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [accessToken, mode, selectedTaskId])
+
+  const navigate = (next: Page) => {
+    setPage(next)
+    setSelectedTaskId(null)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const openTask = (id: string) => {
+    setSelectedTaskId(id)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  const pairDevice = async (token: string) => {
+    const cleaned = token.trim()
+    if (!cleaned) return false
+    window.localStorage.setItem(TOKEN_KEY, cleaned)
+    setAccessToken(cleaned)
+    return verifySession(cleaned)
+  }
+
+  const disconnect = () => {
+    window.localStorage.removeItem(TOKEN_KEY)
+    setAccessToken(null)
+    setLiveTasks([])
+    setSelectedTaskId(null)
+    setDemoMode(false)
+    setSession({ phase: 'unpaired' })
+    navigate('home')
+    setToast('This device is no longer paired.')
+  }
+
+  const startTask = async (instructions: string, success?: string, avoid?: string) => {
+    const title = makeTaskTitle(instructions)
+    if (mode === 'demo') {
+      const task: LiveTask = {
+        id: `demo-${Date.now()}`,
+        title,
+        status: 'working',
+        project: 'Sample Storefront',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        summary: success ? `Working toward: ${success}` : undefined,
+      }
+      setDemoTasks((current) => [task, ...current])
+      openTask(task.id)
+      setToast('Demo task started. Nothing outside this browser will change.')
+      return
+    }
+    if (mode !== 'live' || !accessToken) {
+      setPairOpen(true)
+      return
+    }
+    const body = { title, instructions, ...(success ? { success } : {}), ...(avoid ? { avoid } : {}) }
+    const result = await apiRequest<{ task: LiveTask }>('/api/tasks', accessToken, { method: 'POST', body: JSON.stringify(body) })
+    setLiveTasks((current) => upsertTask(current, result.task))
+    openTask(result.task.id)
+    setToast('Task started. You can close this device and come back later.')
+  }
+
+  const confirmAccept = async (task: LiveTask) => {
+    if (mode === 'demo') {
+      const accepted = { ...task, status: 'accepted' as const, updatedAt: new Date().toISOString() }
+      setDemoTasks((current) => upsertTask(current, accepted))
+      setAcceptTask(null)
+      setToast('Demo update accepted. Nothing was sent anywhere.')
+      return
+    }
+    if (!accessToken) throw new Error('Pair this device before accepting an update.')
+    const result = await apiRequest<{ task: LiveTask }>('/api/accept', accessToken, { method: 'POST', body: JSON.stringify({ id: task.id }) })
+    setLiveTasks((current) => upsertTask(current, result.task))
+    setAcceptTask(null)
+    setToast('Update accepted and sent for final approval.')
+  }
+
+  const handleInstall = async () => {
+    if (!installPrompt) {
+      setToast('Use your browser menu and choose “Add to Home Screen.”')
+      return
+    }
+    await installPrompt.prompt()
+    const choice = await installPrompt.userChoice
+    setInstallPrompt(null)
+    setToast(choice.outcome === 'accepted' ? 'Nautilus was added to your home screen.' : 'You can install Nautilus anytime.')
+  }
+
+  const attentionCount = tasks.filter((task) => task.status === 'ready').length
+
+  return (
+    <div className="app-shell">
+      <Sidebar
+        page={page}
+        mode={mode}
+        project={project}
+        attentionCount={attentionCount}
+        onNavigate={navigate}
+        onPair={() => setPairOpen(true)}
+        onInstall={handleInstall}
+      />
+      <MobileHeader mode={mode} project={project} onPair={() => setPairOpen(true)} />
+
+      <main className="main-content">
+        {selectedTask ? (
+          <TaskDetail
+            task={selectedTask}
+            mode={mode}
+            onBack={() => setSelectedTaskId(null)}
+            onAccept={() => setAcceptTask(selectedTask)}
+            onStartAnother={() => { setSelectedTaskId(null); setPage('home') }}
+          />
+        ) : page === 'home' ? (
+          mode === 'welcome' ? (
+            <WelcomePage
+              session={session}
+              onPair={() => setPairOpen(true)}
+              onDemo={() => { setDemoMode(true); setSession((current) => current.phase === 'checking' ? { phase: 'unpaired' } : current) }}
+            />
+          ) : (
+            <WorkspaceHome
+              mode={mode}
+              project={project ?? 'Connected project'}
+              tasks={tasks}
+              loading={tasksLoading}
+              error={tasksError}
+              onStart={startTask}
+              onOpenTask={openTask}
+              onViewTasks={() => navigate('tasks')}
+              onLeaveDemo={() => setDemoMode(false)}
+            />
+          )
+        ) : page === 'tasks' ? (
+          <TasksPage mode={mode} tasks={tasks} loading={tasksLoading} error={tasksError} onOpenTask={openTask} onPair={() => setPairOpen(true)} />
+        ) : (
+          <SettingsPage mode={mode} session={session} project={project} onPair={() => setPairOpen(true)} onDisconnect={disconnect} onInstall={handleInstall} onLeaveDemo={() => setDemoMode(false)} />
+        )}
+      </main>
+
+      <MobileNav page={page} attentionCount={attentionCount} onNavigate={navigate} />
+      {pairOpen && <PairModal session={session} onClose={() => setPairOpen(false)} onPair={pairDevice} onDemo={() => { setPairOpen(false); setDemoMode(true) }} />}
+      {acceptTask && <AcceptUpdateModal task={acceptTask} mode={mode} onClose={() => setAcceptTask(null)} onAccept={() => confirmAccept(acceptTask)} />}
+      {toast && <div className="toast" role="status" aria-live="polite"><CheckCircle2 size={18} /><span>{toast}</span></div>}
+    </div>
+  )
+}
+
+function Sidebar({ page, mode, project, attentionCount, onNavigate, onPair, onInstall }: { page: Page; mode: ProductMode; project?: string; attentionCount: number; onNavigate: (page: Page) => void; onPair: () => void; onInstall: () => void }) {
+  return (
+    <aside className="sidebar">
+      <button className="brand" onClick={() => onNavigate('home')} aria-label="Nautilus home"><NautilusMark /><span>Nautilus</span></button>
+      <ModeBadge mode={mode} />
+      <nav className="side-nav" aria-label="Main navigation">
+        <NavButton active={page === 'home'} icon={<Home size={19} />} label="Home" onClick={() => onNavigate('home')} />
+        <NavButton active={page === 'tasks'} icon={<Activity size={19} />} label="Tasks" count={attentionCount} onClick={() => onNavigate('tasks')} />
+        <NavButton active={page === 'settings'} icon={<Settings size={19} />} label="Settings" onClick={() => onNavigate('settings')} />
+      </nav>
+      <div className="sidebar-spacer" />
+      <button className={`project-mini mode-${mode}`} onClick={mode === 'live' ? () => onNavigate('settings') : onPair}>
+        <span className="project-mini-icon">{mode === 'live' ? <FolderGit2 size={18} /> : mode === 'demo' ? <Sparkles size={18} /> : <Cloud size={18} />}</span>
+        <span><small>{mode === 'live' ? 'Connected code' : mode === 'demo' ? 'Sample project' : 'No code connected'}</small><strong>{project ?? 'Pair this device'}</strong></span>
+        <ChevronRight size={17} />
+      </button>
+      <button className="install-button" onClick={onInstall}><Zap size={16} /> Install Nautilus</button>
+      <p className="sidebar-footnote">Works as an app on your phone or browser</p>
+    </aside>
+  )
+}
+
+function ModeBadge({ mode }: { mode: ProductMode }) {
+  return <span className={`mode-badge mode-badge-${mode}`}><span />{mode === 'live' ? 'Connected' : mode === 'demo' ? 'Demo' : 'Not paired'}</span>
+}
+
+function NavButton({ active, icon, label, count, onClick }: { active: boolean; icon: ReactNode; label: string; count?: number; onClick: () => void }) {
+  return <button className={`nav-button ${active ? 'active' : ''}`} onClick={onClick} aria-current={active ? 'page' : undefined}>{icon}<span>{label}</span>{count ? <small>{count}</small> : null}</button>
+}
+
+function MobileHeader({ mode, project, onPair }: { mode: ProductMode; project?: string; onPair: () => void }) {
+  return (
+    <header className="mobile-header">
+      <div className="mobile-brand"><NautilusMark size={34} /><span>Nautilus</span></div>
+      <button className={`mobile-project mode-${mode}`} onClick={onPair}><span className="status-dot" />{mode === 'live' ? project : mode === 'demo' ? 'Demo' : 'Pair device'}</button>
+    </header>
+  )
+}
+
+function MobileNav({ page, attentionCount, onNavigate }: { page: Page; attentionCount: number; onNavigate: (page: Page) => void }) {
+  return (
+    <nav className="mobile-nav" aria-label="Mobile navigation">
+      <button className={page === 'home' ? 'active' : ''} onClick={() => onNavigate('home')} aria-current={page === 'home' ? 'page' : undefined}><Home size={20} /><span>Home</span></button>
+      <button className={page === 'tasks' ? 'active' : ''} onClick={() => onNavigate('tasks')} aria-current={page === 'tasks' ? 'page' : undefined}><Activity size={20} /><span>Tasks</span>{attentionCount > 0 && <i>{attentionCount}</i>}</button>
+      <button className={page === 'settings' ? 'active' : ''} onClick={() => onNavigate('settings')} aria-current={page === 'settings' ? 'page' : undefined}><Settings size={20} /><span>Settings</span></button>
+    </nav>
+  )
+}
+
+function WelcomePage({ session, onPair, onDemo }: { session: SessionState; onPair: () => void; onDemo: () => void }) {
+  return (
+    <div className="page welcome-page">
+      <section className="welcome-hero">
+        <img src="/nautilus-core.png" alt="A luminous nautilus shell formed from deep-ocean currents" />
+        <div className="welcome-scrim" />
+        <div className="welcome-copy">
+          <span className="eyebrow">Code from anywhere</span>
+          <h1>Keep building while your computer is off.</h1>
+          <p>Nautilus works from a safe online copy of your code. Ask from your phone, review the result, then accept the update when you are ready.</p>
+          <div className="welcome-actions">
+            <button className="primary-button" onClick={onPair}>Pair this device <ArrowRight size={17} /></button>
+            <button className="ghost-button" onClick={onDemo}>Explore demo</button>
+          </div>
+          {session.message && <div className="welcome-message"><Info size={16} /><span>{session.message}</span></div>}
+        </div>
+        <div className="welcome-laptop"><MonitorOff size={15} /> Your computer does not need to stay on</div>
+      </section>
+
+      <JourneyStrip connected={false} />
+
+      <section className="plain-explainer">
+        <div><ShieldCheck size={21} /><span><strong>You stay in control</strong><small>Nautilus waits for you before accepting an update.</small></span></div>
+        <div><Cloud size={21} /><span><strong>Work continues online</strong><small>Close your phone or turn off your computer.</small></span></div>
+        <div><Code2 size={21} /><span><strong>Your code stays separate</strong><small>Your main project is never changed automatically.</small></span></div>
+      </section>
+    </div>
+  )
+}
+
+function JourneyStrip({ connected, activeStatus }: { connected: boolean; activeStatus?: LiveStatus }) {
+  const steps = [
+    { label: 'Connect code', done: connected },
+    { label: 'Ask', done: Boolean(activeStatus), active: connected && !activeStatus },
+    { label: 'Review', done: activeStatus === 'accepted', active: activeStatus === 'ready' },
+    { label: 'Accept update', done: activeStatus === 'accepted', active: activeStatus === 'accepted' },
+  ]
+  return (
+    <ol className="journey-strip" aria-label="How Nautilus works">
+      {steps.map((step, index) => <li key={step.label} className={`${step.done ? 'done' : ''} ${step.active ? 'active' : ''}`}><span>{step.done ? <Check size={14} /> : index + 1}</span><strong>{step.label}</strong>{index < steps.length - 1 && <i />}</li>)}
+    </ol>
+  )
+}
+
+function WorkspaceHome({ mode, project, tasks, loading, error, onStart, onOpenTask, onViewTasks, onLeaveDemo }: { mode: ProductMode; project: string; tasks: LiveTask[]; loading: boolean; error: string | null; onStart: (instructions: string, success?: string, avoid?: string) => Promise<void>; onOpenTask: (id: string) => void; onViewTasks: () => void; onLeaveDemo: () => void }) {
+  const ready = tasks.filter((task) => task.status === 'ready')
+  const active = tasks.find((task) => task.status === 'working' || task.status === 'queued')
+  const latestStatus = ready[0]?.status ?? active?.status ?? tasks[0]?.status
+  return (
+    <div className="page workspace-page">
+      {mode === 'demo' && <DemoBanner onLeave={onLeaveDemo} />}
+      <section className="workspace-hero">
+        <img src="/nautilus-core.png" alt="" />
+        <div>
+          <span className="eyebrow">{mode === 'live' ? 'Code connected' : 'Sample project'}</span>
+          <h1>What should Nautilus change?</h1>
+          <p>Ask in plain language. Nautilus works separately and brings the result back for your review.</p>
+          <span className="project-pill"><FolderGit2 size={15} /> {project}</span>
+        </div>
+      </section>
+      <JourneyStrip connected activeStatus={latestStatus} />
+      {error && <InlineNotice tone="warning" icon={<RefreshCw size={17} />}>{error}</InlineNotice>}
+      <AskCard mode={mode} onStart={onStart} />
+      <section className="home-grid">
+        <div className="home-panel attention-panel">
+          <div className="section-heading"><div><span className="eyebrow">Your attention</span><h2>{ready.length ? `${ready.length} update${ready.length === 1 ? '' : 's'} ready` : active ? 'Nautilus is working' : 'You are all caught up'}</h2></div>{(ready.length > 0 || active) && <button onClick={onViewTasks}>View all <ArrowRight size={15} /></button>}</div>
+          {ready.length ? ready.slice(0, 2).map((task) => <TaskRow key={task.id} task={task} onClick={() => onOpenTask(task.id)} />) : active ? <TaskRow task={active} onClick={() => onOpenTask(active.id)} /> : <EmptyState icon={<CheckCircle2 size={24} />} title="Nothing needs you right now" copy="Start a task whenever you have something to change." />}
+        </div>
+        <div className="home-panel recent-panel">
+          <div className="section-heading"><div><span className="eyebrow">Recent</span><h2>Latest tasks</h2></div><button onClick={onViewTasks}>All tasks</button></div>
+          {loading && !tasks.length ? <LoadingState /> : tasks.slice(0, 3).map((task) => <TaskRow key={task.id} task={task} compact onClick={() => onOpenTask(task.id)} />)}
+        </div>
+      </section>
+    </div>
+  )
+}
+
+function DemoBanner({ onLeave }: { onLeave: () => void }) {
+  return <div className="demo-banner"><Sparkles size={17} /><span><strong>Demo mode</strong> — everything here is sample data. Nothing is connected or sent anywhere.</span><button onClick={onLeave}>Pair instead</button></div>
+}
+
+function AskCard({ mode, onStart }: { mode: ProductMode; onStart: (instructions: string, success?: string, avoid?: string) => Promise<void> }) {
+  const [instructions, setInstructions] = useState('')
+  const [success, setSuccess] = useState('')
+  const [avoid, setAvoid] = useState('')
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const submit = async () => {
+    if (!instructions.trim() || submitting) return
+    setSubmitting(true)
+    setError(null)
+    try {
+      await onStart(instructions.trim(), success.trim() || undefined, avoid.trim() || undefined)
+      setInstructions('')
+      setSuccess('')
+      setAvoid('')
+    } catch {
+      setError('Nautilus could not start this task. Please try again.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+  return (
+    <section className="ask-card">
+      <div className="ask-head"><div><span className="eyebrow">Ask Nautilus</span><h2>Describe what you want changed.</h2></div><span className="safe-copy"><ShieldCheck size={15} /> You review before accepting</span></div>
+      <label className="main-prompt"><span className="sr-only">What should Nautilus change?</span><textarea value={instructions} onChange={(event) => setInstructions(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') void submit() }} placeholder="For example: Fix the checkout button covering content on small screens…" /></label>
+      <div className="prompt-suggestions">
+        {['Fix a bug from a screenshot', 'Add a small feature', 'Explain and fix an error'].map((label) => <button key={label} onClick={() => setInstructions(label === 'Add a small feature' ? 'Add a small feature that ' : `${label}: `)}>{label}</button>)}
+      </div>
+      <button className="details-toggle" onClick={() => setDetailsOpen((open) => !open)} aria-expanded={detailsOpen}>Add helpful details <ChevronDown size={15} /></button>
+      {detailsOpen && <div className="helpful-details">
+        <label><span>How will you know it is right? <small>Optional</small></span><textarea value={success} onChange={(event) => setSuccess(event.target.value)} placeholder="The button stays visible and the page works at every screen size." /></label>
+        <label><span>Anything to avoid? <small>Optional</small></span><textarea value={avoid} onChange={(event) => setAvoid(event.target.value)} placeholder="Do not change the desktop layout." /></label>
+      </div>}
+      {error && <p className="form-error"><AlertCircle size={15} /> {error}</p>}
+      <div className="ask-footer"><p>{mode === 'demo' ? 'This starts a sample task in your browser.' : 'Nautilus works in a separate online copy of your project.'}</p><button className="primary-button start-task" disabled={!instructions.trim() || submitting} onClick={() => void submit()}>{submitting ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />} Start task</button></div>
+    </section>
+  )
+}
+
+function TasksPage({ mode, tasks, loading, error, onOpenTask, onPair }: { mode: ProductMode; tasks: LiveTask[]; loading: boolean; error: string | null; onOpenTask: (id: string) => void; onPair: () => void }) {
+  const [filter, setFilter] = useState<'all' | 'working' | 'ready' | 'accepted'>('all')
+  const [query, setQuery] = useState('')
+  const visible = useMemo(() => tasks.filter((task) => {
+    const statusMatch = filter === 'all' || (filter === 'working' ? task.status === 'queued' || task.status === 'working' : task.status === filter)
+    return statusMatch && `${task.title} ${task.project}`.toLowerCase().includes(query.toLowerCase())
+  }), [filter, query, tasks])
+  if (mode === 'welcome') return <UnpairedPage title="Your tasks will appear here" copy="Pair this device to see work from your connected project." onPair={onPair} />
+  return (
+    <div className="page tasks-page">
+      {mode === 'demo' && <DemoBanner onLeave={onPair} />}
+      <div className="page-heading"><span className="eyebrow">Tasks</span><h1>Everything Nautilus is working on.</h1><p>See what is moving, what needs you, and what you have accepted.</p></div>
+      <div className="task-toolbar">
+        <label className="search-field"><Search size={17} /><span className="sr-only">Search tasks</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks" /></label>
+        <div className="filter-tabs" role="tablist" aria-label="Filter tasks">
+          {(['all', 'working', 'ready', 'accepted'] as const).map((item) => <button role="tab" aria-selected={filter === item} className={filter === item ? 'active' : ''} key={item} onClick={() => setFilter(item)}>{item === 'all' ? 'All' : item === 'working' ? 'Working' : item === 'ready' ? 'Ready for you' : 'Accepted'}</button>)}
+        </div>
+      </div>
+      {error && <InlineNotice tone="warning" icon={<RefreshCw size={17} />}>{error}</InlineNotice>}
+      <section className="task-list">
+        {loading && !tasks.length ? <LoadingState /> : visible.length ? visible.map((task) => <TaskRow key={task.id} task={task} onClick={() => onOpenTask(task.id)} />) : <EmptyState icon={<Search size={24} />} title="No tasks found" copy="Try another filter or search." />}
+      </section>
+    </div>
+  )
+}
+
+function TaskRow({ task, onClick, compact = false }: { task: LiveTask; onClick: () => void; compact?: boolean }) {
+  return (
+    <button className={`task-row ${compact ? 'compact' : ''}`} onClick={onClick}>
+      <span className={`task-icon status-${task.status}`}>{task.status === 'accepted' ? <Check size={18} /> : task.status === 'ready' ? <MessageSquare size={18} /> : task.status === 'failed' ? <AlertCircle size={18} /> : <Activity size={18} />}</span>
+      <span className="task-row-copy"><strong>{task.title}</strong><small>{task.project} · {relativeTime(task.updatedAt || task.createdAt)}</small></span>
+      <StatusPill status={task.status} />
+      <ChevronRight size={18} />
+    </button>
+  )
+}
+
+function StatusPill({ status }: { status: LiveStatus }) {
+  const labels: Record<LiveStatus, string> = { queued: 'Getting ready', working: 'Working', ready: 'Ready for you', accepted: 'Accepted', failed: 'Needs attention' }
+  return <span className={`status-pill status-${status}`}>{status === 'queued' || status === 'working' ? <LoaderCircle className="spin" size={13} /> : status === 'accepted' ? <Check size={13} /> : status === 'failed' ? <AlertCircle size={13} /> : <span className="status-dot" />}{labels[status]}</span>
+}
+
+function TaskDetail({ task, mode, onBack, onAccept, onStartAnother }: { task: LiveTask; mode: ProductMode; onBack: () => void; onAccept: () => void; onStartAnother: () => void }) {
+  const summary = summaryItems(task.summary)
+  const files = task.files ?? []
+  const checks = task.checks ?? []
+  return (
+    <div className="page task-detail-page">
+      {mode === 'demo' && <div className="detail-demo-note"><Sparkles size={15} /> Sample task · nothing is connected</div>}
+      <button className="back-button" onClick={onBack}><ArrowLeft size={17} /> Back to tasks</button>
+      <header className="task-detail-head"><div><StatusPill status={task.status} /><h1>{task.title}</h1><p>{task.project} · Updated {relativeTime(task.updatedAt || task.createdAt)}</p></div></header>
+
+      {(task.status === 'queued' || task.status === 'working') && <WorkingPanel task={task} />}
+      {task.status === 'ready' && <ReviewPanel summary={summary} checks={checks} files={files} onAccept={onAccept} />}
+      {task.status === 'accepted' && <AcceptedPanel task={task} onStartAnother={onStartAnother} />}
+      {task.status === 'failed' && <FailedPanel onStartAnother={onStartAnother} />}
+
+      <TechnicalDetails task={task} />
+    </div>
+  )
+}
+
+function WorkingPanel({ task }: { task: LiveTask }) {
+  return (
+    <section className="working-panel">
+      <div className="working-orbit"><span><Sparkles size={23} /></span><i /></div>
+      <div><span className="eyebrow">Working in the background</span><h2>Nautilus is making the change.</h2><p>You can close this page. The task will keep running online and appear here when it is ready.</p></div>
+      <ol className="simple-progress">
+        <li className="done"><span><Check size={13} /></span>Getting ready</li>
+        <li className={task.status === 'working' ? 'active' : ''}><span>2</span>Understanding your project</li>
+        <li><span>3</span>Making the change</li>
+        <li><span>4</span>Checking the work</li>
+      </ol>
+    </section>
+  )
+}
+
+function ReviewPanel({ summary, checks, files, onAccept }: { summary: string[]; checks: LiveCheck[]; files: LiveFile[]; onAccept: () => void }) {
+  const passed = checks.filter((check) => isPassing(check.status)).length
+  const allPassed = checks.length > 0 && passed === checks.length
+  return (
+    <>
+      <section className="review-hero">
+        <span className="review-icon"><CheckCircle2 size={24} /></span>
+        <div><span className="eyebrow">Ready for you</span><h2>Your update is ready.</h2><p>{allPassed ? `Nautilus made the requested change and all ${checks.length} checks passed.` : 'Nautilus finished the change and prepared it for your review.'}</p></div>
+      </section>
+      <div className="review-layout">
+        <section className="review-card"><span className="section-label">What changed</span>{summary.length ? <ul className="summary-list">{summary.map((item) => <li key={item}><Check size={15} /><span>{item}</span></li>)}</ul> : <p className="quiet-copy">Nautilus completed the requested update. Open technical details if you want to inspect the code.</p>}</section>
+        <section className="review-card check-overview"><span className="section-label">Checks</span><div className={`check-result ${allPassed ? 'passed' : ''}`}><TestTube2 size={21} /><div><strong>{checks.length ? `${passed} of ${checks.length} passed` : 'Review complete'}</strong><span>{allPassed ? 'No problems were found.' : 'See technical details for more information.'}</span></div></div></section>
+      </div>
+      {files.length > 0 && <details className="code-preview"><summary><span><FileCode2 size={17} /> Preview code changes</span><small>{files.length} file{files.length === 1 ? '' : 's'}</small><ChevronDown size={17} /></summary><FileChanges files={files} /></details>}
+      <div className="review-actions"><div><ShieldCheck size={17} /><span><strong>Your main project is still untouched.</strong><small>Accepting sends this update for final approval.</small></span></div><button className="primary-button accept-button" onClick={onAccept}><Check size={17} /> Accept update</button></div>
+    </>
+  )
+}
+
+function AcceptedPanel({ task, onStartAnother }: { task: LiveTask; onStartAnother: () => void }) {
+  return (
+    <section className="accepted-panel">
+      <span className="accepted-mark"><Check size={28} /></span>
+      <span className="eyebrow">Update accepted</span>
+      <h2>Your approval was saved.</h2>
+      <p>{task.url ? 'The update is ready for final approval in your connected project.' : 'Nautilus accepted this update. Its delivery details will appear when available.'}</p>
+      <div className="accepted-actions">{task.url && <a className="primary-button" href={task.url} target="_blank" rel="noreferrer">View final approval <ArrowRight size={16} /></a>}<button className="ghost-button" onClick={onStartAnother}>Start another task</button></div>
+    </section>
+  )
+}
+
+function FailedPanel({ onStartAnother }: { onStartAnother: () => void }) {
+  return <section className="failed-panel"><span><AlertCircle size={25} /></span><div><span className="eyebrow">Needs attention</span><h2>Nautilus could not finish this task.</h2><p>No update was accepted. Try again with a little more detail or start a new task.</p></div><button className="primary-button" onClick={onStartAnother}>Start a new task</button></section>
+}
+
+function TechnicalDetails({ task }: { task: LiveTask }) {
+  const files = task.files ?? []
+  const checks = task.checks ?? []
+  const technical = task.technical
+  return (
+    <details className="technical-details">
+      <summary><span><Layers3 size={17} /> Technical details</span><small>Branches, checks, files, and workflow</small><ChevronDown size={17} /></summary>
+      <div className="technical-body">
+        <div className="technical-facts">
+          <TechFact label="Task ID" value={task.id} />
+          <TechFact label="Status" value={task.status} />
+          {technical?.branch && <TechFact label="Branch" value={technical.branch} copy />}
+          {technical?.pullNumber && <TechFact label="Pull request" value={`#${technical.pullNumber}`} />}
+          {technical?.workflowUrl && technical.workflowUrl !== '#' && <a href={technical.workflowUrl} target="_blank" rel="noreferrer">Open workflow <ArrowRight size={14} /></a>}
+        </div>
+        {checks.length > 0 && <div className="technical-section"><strong>Checks</strong>{checks.map((check) => <div className="technical-check" key={`${check.name}-${check.status}`}><span className={isPassing(check.status) ? 'pass-dot' : 'warn-dot'} />{check.name}<code>{check.status}</code></div>)}</div>}
+        {files.length > 0 && <div className="technical-section"><strong>Changed files</strong>{files.map((file) => <div className="technical-file" key={file.path}><span>{file.path}</span><code className="plus">+{file.additions}</code><code className="minus">−{file.deletions}</code></div>)}</div>}
+      </div>
+    </details>
+  )
+}
+
+function TechFact({ label, value, copy = false }: { label: string; value: string; copy?: boolean }) {
+  return <div><small>{label}</small><code>{value}</code>{copy && <button onClick={() => void navigator.clipboard?.writeText(value)} aria-label={`Copy ${label}`}><Copy size={13} /></button>}</div>
+}
+
+function FileChanges({ files }: { files: LiveFile[] }) {
+  const [selectedPath, setSelectedPath] = useState(files[0]?.path ?? '')
+  const selected = files.find((file) => file.path === selectedPath) ?? files[0]
+  if (!selected) return null
+  return (
+    <div className="file-changes">
+      <div className="file-tabs" role="tablist" aria-label="Changed files">{files.map((file) => <button role="tab" aria-selected={selected.path === file.path} className={selected.path === file.path ? 'active' : ''} key={file.path} onClick={() => setSelectedPath(file.path)}><span>{shortPath(file.path)}</span><small><b>+{file.additions}</b> <i>−{file.deletions}</i></small></button>)}</div>
+      <div className="patch-view"><div className="patch-head"><span>{selected.path}</span><button onClick={() => void navigator.clipboard?.writeText(selected.path)} aria-label="Copy file path"><Copy size={14} /></button></div>{selected.patch ? <pre><code>{selected.patch}</code></pre> : <div className="no-patch">A line-by-line preview is not available for this file.</div>}</div>
+    </div>
+  )
+}
+
+function SettingsPage({ mode, session, project, onPair, onDisconnect, onInstall, onLeaveDemo }: { mode: ProductMode; session: SessionState; project?: string; onPair: () => void; onDisconnect: () => void; onInstall: () => void; onLeaveDemo: () => void }) {
+  return (
+    <div className="page settings-page">
+      <div className="page-heading"><span className="eyebrow">Settings</span><h1>Your project and safety.</h1><p>See what is connected and what Nautilus will always ask you to approve.</p></div>
+      <section className="settings-card">
+        <div className="settings-heading"><span className="settings-icon"><FolderGit2 size={20} /></span><div><h2>Connected project</h2><p>The code Nautilus can work on from this device.</p></div></div>
+        <div className="connection-row"><span className={`connection-symbol mode-${mode}`}><span className="status-dot" /></span><div><strong>{mode === 'live' ? project : mode === 'demo' ? 'Sample Storefront' : 'No project connected'}</strong><small>{mode === 'live' ? 'Ready to use from anywhere' : mode === 'demo' ? 'Demo data only' : session.message ?? 'Pair this device to begin'}</small></div>{mode === 'live' ? <button onClick={onDisconnect}>Unpair device</button> : mode === 'demo' ? <button onClick={onLeaveDemo}>Leave demo</button> : <button className="small-primary" onClick={onPair}>Pair device</button>}</div>
+      </section>
+      <section className="settings-card">
+        <div className="settings-heading"><span className="settings-icon"><ShieldCheck size={20} /></span><div><h2>Safety</h2><p>These protections stay on for every task.</p></div></div>
+        <SafetyRow title="Review every update" copy="Nautilus waits for you before accepting its work." />
+        <SafetyRow title="Keep your main project untouched" copy="Updates stay separate until final approval." />
+        <SafetyRow title="Limit access to the connected project" copy="This device cannot ask Nautilus to work elsewhere." />
+      </section>
+      <section className="settings-card install-card"><span><Zap size={21} /></span><div><h2>Install Nautilus</h2><p>Add it to your phone for quick access while you travel.</p></div><button className="ghost-button" onClick={onInstall}>Add to home screen</button></section>
+      <details className="advanced-settings"><summary><span><Settings size={17} /> Advanced</span><ChevronDown size={16} /></summary><div><p>Live mode uses a paired access token stored only on this device. The token is sent to the Nautilus API with each request.</p><p>A powered-off computer cannot provide unsaved files, local-only data, or changes that have not been synced to the connected project.</p><code>Storage key: {TOKEN_KEY}</code></div></details>
+    </div>
+  )
+}
+
+function SafetyRow({ title, copy }: { title: string; copy: string }) {
+  return <div className="safety-row"><span><LockKeyhole size={16} /></span><div><strong>{title}</strong><small>{copy}</small></div><i><Check size={13} /> On</i></div>
+}
+
+function UnpairedPage({ title, copy, onPair }: { title: string; copy: string; onPair: () => void }) {
+  return <div className="page unpaired-page"><div className="unpaired-card"><NautilusMark size={52} /><h1>{title}</h1><p>{copy}</p><button className="primary-button" onClick={onPair}>Pair this device <ArrowRight size={16} /></button></div></div>
+}
+
+function PairModal({ session, onClose, onPair, onDemo }: { session: SessionState; onClose: () => void; onPair: (token: string) => Promise<boolean>; onDemo: () => void }) {
+  const [token, setToken] = useState('')
+  const [pairing, setPairing] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const ref = useDialogFocus(true, onClose)
+  const submit = async () => {
+    if (!token.trim() || pairing) return
+    setPairing(true)
+    setError(null)
+    const connected = await onPair(token)
+    setPairing(false)
+    if (connected) onClose()
+    else setError('That code could not connect a project. Check it and try again.')
+  }
+  return createPortal(
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+      <div ref={ref} className="modal-card pair-modal" role="dialog" aria-modal="true" aria-labelledby="pair-title">
+        <button className="modal-close" onClick={onClose} aria-label="Close"><X size={19} /></button>
+        <span className="modal-icon"><Cloud size={22} /></span>
+        <span className="eyebrow">Connect code</span>
+        <h2 id="pair-title">Pair this device.</h2>
+        <p>Paste the pairing code from your Nautilus connection link. Nautilus will confirm the project before showing live tasks.</p>
+        <label className="pair-field"><span>Pairing code</span><input type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submit() }} placeholder="Paste pairing code" /></label>
+        {(error || session.message) && <div className="modal-error"><AlertCircle size={16} /><span>{error ?? session.message}</span></div>}
+        <div className="pair-trust"><ShieldCheck size={17} /><span>Nautilus will not show “Connected” until the service confirms your project.</span></div>
+        <div className="modal-actions"><button className="ghost-button" onClick={onDemo}>Explore demo</button><button className="primary-button" disabled={!token.trim() || pairing} onClick={() => void submit()}>{pairing ? <LoaderCircle className="spin" size={17} /> : <ArrowRight size={17} />} Pair device</button></div>
+      </div>
+    </div>, document.body,
+  )
+}
+
+function AcceptUpdateModal({ task, mode, onClose, onAccept }: { task: LiveTask; mode: ProductMode; onClose: () => void; onAccept: () => Promise<void> }) {
+  const [accepting, setAccepting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const ref = useDialogFocus(true, onClose)
+  const submit = async () => {
+    setAccepting(true)
+    setError(null)
+    try {
+      await onAccept()
+    } catch {
+      setError('Nautilus could not accept this update. Nothing was changed; please try again.')
+      setAccepting(false)
+    }
+  }
+  return createPortal(
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !accepting) onClose() }}>
+      <div ref={ref} className="modal-card accept-modal" role="dialog" aria-modal="true" aria-labelledby="accept-title">
+        <button className="modal-close" onClick={onClose} disabled={accepting} aria-label="Close"><X size={19} /></button>
+        <span className="modal-icon accept-icon"><Check size={22} /></span>
+        <span className="eyebrow">Final check</span>
+        <h2 id="accept-title">Add this update to {task.project}?</h2>
+        <p>{mode === 'demo' ? 'This only changes the sample task in your browser. Nothing will be sent anywhere.' : 'Nautilus will send the update to your connected project for final approval. Your main project will not change automatically.'}</p>
+        <div className="accept-summary"><strong>{task.title}</strong><span><ShieldCheck size={15} /> Your main project stays untouched</span></div>
+        {error && <div className="modal-error"><AlertCircle size={16} />{error}</div>}
+        <div className="modal-actions"><button className="ghost-button" onClick={onClose} disabled={accepting}>Not yet</button><button className="primary-button" onClick={() => void submit()} disabled={accepting}>{accepting ? <LoaderCircle className="spin" size={17} /> : <Check size={17} />} Accept update</button></div>
+      </div>
+    </div>, document.body,
+  )
+}
+
+function InlineNotice({ tone, icon, children }: { tone: 'warning' | 'info'; icon: ReactNode; children: ReactNode }) {
+  return <div className={`inline-notice notice-${tone}`}>{icon}<span>{children}</span></div>
+}
+
+function EmptyState({ icon, title, copy }: { icon: ReactNode; title: string; copy: string }) {
+  return <div className="empty-state">{icon}<strong>{title}</strong><p>{copy}</p></div>
+}
+
+function LoadingState() {
+  return <div className="loading-state"><LoaderCircle className="spin" size={21} /><span>Refreshing tasks…</span></div>
+}
+
+function upsertTask(tasks: LiveTask[], next: LiveTask) {
+  return [next, ...tasks.filter((task) => task.id !== next.id)].sort((a, b) => Date.parse(b.updatedAt || b.createdAt) - Date.parse(a.updatedAt || a.createdAt))
+}
+
+function summaryItems(summary?: string | string[]) {
+  if (!summary) return []
+  return Array.isArray(summary) ? summary : [summary]
+}
+
+function makeTaskTitle(instructions: string) {
+  const firstLine = instructions.trim().split(/\n|[.!?](?:\s|$)/)[0]
+  return firstLine.length > 68 ? `${firstLine.slice(0, 65).trim()}…` : firstLine
+}
+
+function relativeTime(value: string) {
+  const time = Date.parse(value)
+  if (Number.isNaN(time)) return value
+  const seconds = Math.max(0, Math.round((Date.now() - time) / 1000))
+  if (seconds < 45) return 'just now'
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`
+  if (seconds < 86400) return `${Math.round(seconds / 3600)} hr ago`
+  if (seconds < 604800) return `${Math.round(seconds / 86400)} day${seconds < 172800 ? '' : 's'} ago`
+  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(new Date(time))
+}
+
+function isPassing(status: string) {
+  return /pass|success|clean|complete|ok/i.test(status)
+}
+
+function shortPath(path: string) {
+  return path.split('/').pop() ?? path
+}
+
+export default App
