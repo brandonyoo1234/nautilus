@@ -521,7 +521,7 @@ function WelcomePage({ session, onPair, onDemo }: { session: SessionState; onPai
   return (
     <div className="page welcome-page">
       <section className="welcome-hero">
-        <img src="/nautilus-core.png" alt="A luminous nautilus shell formed from deep-ocean currents" />
+        <img src="/nautilus-hero-v2.png" alt="A luminous nautilus shell formed from deep-ocean currents" />
         <div className="welcome-scrim" />
         <div className="welcome-copy">
           <span className="eyebrow">Code from anywhere</span>
@@ -569,7 +569,7 @@ function WorkspaceHome({ mode, project, tasks, loading, error, onStart, onOpenTa
     <div className="page workspace-page">
       {mode === 'demo' && <DemoBanner onLeave={onLeaveDemo} />}
       <section className="workspace-hero">
-        <img src="/nautilus-core.png" alt="" />
+        <img src="/nautilus-hero-v2.png" alt="" />
         <div>
           <span className="eyebrow">{mode === 'live' ? 'Code connected' : 'Sample project'}</span>
           <h1>What should Nautilus change?</h1>
