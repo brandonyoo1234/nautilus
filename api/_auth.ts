@@ -97,7 +97,7 @@ export async function githubCallback(request: ApiRequest, response: ApiResponse,
   if (!userResponse.ok) throw new ApiError(401, 'GitHub sign-in did not return a valid user.')
   const user = await userResponse.json() as { id: number; login: string }
   const session: GitHubSession = { accessToken: token.access_token, login: user.login, userId: user.id, createdAt: Date.now() }
-  response.setHeader('Set-Cookie', `${secureCookie(SESSION_COOKIE, seal(JSON.stringify(session)), MAX_AGE)}, ${secureCookie(STATE_COOKIE, '', 0)}`)
+  response.setHeader('Set-Cookie', [secureCookie(SESSION_COOKIE, seal(JSON.stringify(session)), MAX_AGE), secureCookie(STATE_COOKIE, '', 0)])
   return response.redirect(`${appUrl(request)}/?signed_in=1`)
 }
 
@@ -114,7 +114,7 @@ export function getGitHubSession(request: ApiRequest) {
 }
 
 export function clearSession(response: ApiResponse) {
-  response.setHeader('Set-Cookie', `${secureCookie(SESSION_COOKIE, '', 0)}, ${secureCookie(WORKSPACE_COOKIE, '', 0)}`)
+  response.setHeader('Set-Cookie', [secureCookie(SESSION_COOKIE, '', 0), secureCookie(WORKSPACE_COOKIE, '', 0)])
 }
 
 export function getWorkspace(request: ApiRequest) {

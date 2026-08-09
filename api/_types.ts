@@ -6,7 +6,7 @@ export interface ApiRequest {
 }
 
 export interface ApiResponse {
-  setHeader(name: string, value: string): void
+  setHeader(name: string, value: string | string[]): void
   status(code: number): ApiResponse
   json(value: unknown): unknown
   redirect(url: string): unknown
