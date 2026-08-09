@@ -643,10 +643,11 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
   }
   const install = async () => {
     setInstalling(true); setMessage(null)
-    try { const response = await fetch('/api/workspaces-install', { method: 'POST', headers: { Accept: 'application/json' } }); const result = await response.json() as { error?: string }; if (!response.ok) throw new Error(result.error || 'Could not install the workflows.'); setMessage('Nautilus workflows installed.'); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'Could not install the workflows.') }
+    try { const response = await fetch('/api/workspaces-install', { method: 'POST', headers: { Accept: 'application/json' } }); const result = await response.json() as { error?: string }; if (!response.ok) throw new Error(result.error || 'Could not install the workflows.'); setMessage('Nautilus workflows installed.'); return true }
+    catch (error) { setMessage(error instanceof Error ? error.message : 'Could not install the workflows.'); return false }
     finally { setInstalling(false) }
   }
+  const start = async () => { if (installing || !selected?.configured) return; if (await install()) onReady(provider) }
   return <div className="page setup-page">
     <section className="setup-card">
       <span className="eyebrow">Project connected</span>
@@ -661,7 +662,7 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
       {selected?.note && <p className="setup-hint">{selected.note}</p>}
       {message && <div className="setup-success"><CheckCircle2 size={16} />{message}</div>}
       <button className="primary-button setup-submit" onClick={save} disabled={!apiKey.trim() || saving || !selected?.available}>{saving ? 'Saving securely…' : selected?.configured ? 'Replace provider key' : 'Connect agent'} <ArrowRight size={17} /></button>
-      {selected?.configured && <button className="primary-button setup-submit" onClick={() => onReady(provider)}>Start prompting <ArrowRight size={17} /></button>}
+      {selected?.configured && <button className="primary-button setup-submit" onClick={() => void start()} disabled={installing}>Start prompting <ArrowRight size={17} /></button>}
       {selected?.configured && <button className="ghost-button setup-submit" onClick={() => void install()} disabled={installing}>{installing ? 'Installing workflows…' : 'Install Nautilus workflows'}</button>}
       <div className="setup-provider-note"><LockKeyhole size={17} /><span><strong>Stored in encrypted repository secrets</strong><small>Nautilus never puts your key in the browser, prompt, patch, or logs.</small></span></div>
       <button className="text-button" onClick={() => void onSignOut()}>Sign out</button>
