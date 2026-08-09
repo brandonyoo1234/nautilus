@@ -17,6 +17,18 @@ This repository contains a real single-owner alpha plus an explicit demo mode.
 
 The deployed alpha is intentionally not multi-user yet. The cloud-first multi-user contract is documented in [cloud-first-multi-user.md](docs/cloud-first-multi-user.md); it requires GitHub OAuth, encrypted sessions, workspace storage, and per-user provider connections.
 
+The first multi-user slice is now scaffolded behind these production variables:
+
+```dotenv
+NAUTILUS_SESSION_SECRET=<long random server secret>
+GITHUB_OAUTH_CLIENT_ID=<GitHub OAuth app client id>
+GITHUB_OAUTH_CLIENT_SECRET=<GitHub OAuth app client secret>
+NAUTILUS_APP_URL=https://your-deployment.example
+GITHUB_OAUTH_CALLBACK_URL=https://your-deployment.example/api/auth-github-callback
+```
+
+Once configured, **Connect a workspace** signs a person in with GitHub, lists their repositories, lets them choose one, and securely saves their own provider key into that repository's encrypted Actions secrets. The existing task runner remains the owner-alpha compatibility path until the per-user workspace coordinator is finished.
+
 - The React PWA and protected Vercel API are implemented.
 - The cloud worker is split into two pinned GitHub Actions workflows.
 - The generation worker has read-only repository access and cannot push.

@@ -1,0 +1,73 @@
+import sodium from 'libsodium-wrappers'
+import type { ApiRequest, ApiResponse } from './_types.js'
+import { getGitHubSession, getWorkspace } from './_auth.js'
+import { ApiError, handleError, requireMethod, sendJson } from './_shared.js'
+
+type Provider = 'openai-codex' | 'anthropic-claude'
+
+function sessionAndWorkspace(request: ApiRequest) {
+  const session = getGitHubSession(request)
+  if (!session) throw new ApiError(401, 'Sign in with GitHub before connecting an agent.')
+  const workspace = getWorkspace(request)
+  if (!workspace) throw new ApiError(409, 'Connect a project before connecting an agent.')
+  return { session, workspace }
+}
+
+async function github<T>(token: string, path: string, init?: RequestInit) {
+  const response = await fetch(`https://api.github.com${path}`, {
+    ...init,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${token}`,
+      'X-GitHub-Api-Version': '2026-03-10',
+      'User-Agent': 'nautilus-cloud-alpha',
+      ...init?.headers,
+    },
+  })
+  if (!response.ok) throw new ApiError(response.status === 401 ? 401 : 502, 'GitHub could not update this project.')
+  if (response.status === 204) return undefined as T
+  return response.json() as Promise<T>
+}
+
+async function encryptSecret(value: string, publicKey: string) {
+  await sodium.ready
+  const encrypted = sodium.crypto_box_seal(value, sodium.from_base64(publicKey, sodium.base64_variants.ORIGINAL))
+  return sodium.to_base64(encrypted, sodium.base64_variants.ORIGINAL)
+}
+
+export default async function handler(request: ApiRequest, response: ApiResponse) {
+  try {
+    requireMethod(request, ['GET', 'POST'])
+    const { session, workspace } = sessionAndWorkspace(request)
+    const base = `/repos/${encodeURIComponent(workspace.owner)}/${encodeURIComponent(workspace.repo)}`
+    if (request.method === 'GET') {
+      const result = await github<{ secrets: Array<{ name: string }> }>(session.accessToken, `${base}/actions/secrets?per_page=100`)
+      const names = new Set(result.secrets.map((secret) => secret.name))
+      return sendJson(response, 200, {
+        providers: [
+          { id: 'openai-codex', name: 'OpenAI Codex', configured: names.has('OPENAI_API_KEY'), available: true },
+          { id: 'anthropic-claude', name: 'Claude', configured: names.has('ANTHROPIC_API_KEY'), available: false, note: 'Adapter is next; your key can be saved now.' },
+        ],
+      })
+    }
+    if (!request.body || typeof request.body !== 'object') throw new ApiError(400, 'Choose an agent and add its key.')
+    const body = request.body as Record<string, unknown>
+    const provider = body.provider as Provider
+    const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : ''
+    if (!['openai-codex', 'anthropic-claude'].includes(provider) || apiKey.length < 20 || apiKey.length > 500) {
+      throw new ApiError(400, 'Enter a valid provider key.')
+    }
+    const secretName = provider === 'openai-codex' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY'
+    const publicKey = await github<{ key: string; key_id: string }>(session.accessToken, `${base}/actions/secrets/public-key`)
+    const encryptedValue = await encryptSecret(apiKey, publicKey.key)
+    await github(session.accessToken, `${base}/actions/secrets/${secretName}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ encrypted_value: encryptedValue, key_id: publicKey.key_id }),
+    })
+    return sendJson(response, 200, { provider, configured: true, secretName })
+  } catch (error) {
+    return handleError(response, error)
+  }
+}
+

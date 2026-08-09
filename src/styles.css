@@ -427,8 +427,11 @@ a:focus-visible {
 .setup-card > p { max-width: 510px; color: var(--muted); line-height: 1.7; }
 .setup-label { display: block; margin-top: 28px; color: var(--muted-2); font: 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
 .setup-card select { width: 100%; min-height: 48px; margin-top: 9px; border: 1px solid var(--line-strong); border-radius: 12px; color: var(--text); background: rgba(2, 12, 16, .74); padding: 0 13px; }
+.setup-key { width: 100%; min-height: 48px; margin-top: 9px; border: 1px solid var(--line-strong); border-radius: 12px; color: var(--text); background: rgba(2, 12, 16, .74); padding: 0 13px; }
 .setup-submit { width: 100%; justify-content: center; margin-top: 16px; }
 .setup-error { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: var(--coral); font-size: 12px; }
+.setup-success { display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; color: var(--seafoam); font-size: 12px; line-height: 1.5; }
+.setup-hint { color: var(--muted-2) !important; font-size: 11px; line-height: 1.5; }
 .setup-provider-note { display: flex; gap: 11px; align-items: flex-start; margin-top: 24px; border-top: 1px solid var(--line); padding-top: 20px; color: var(--seafoam); }
 .setup-provider-note span { display: grid; gap: 4px; }
 .setup-provider-note strong { color: var(--text); font-size: 12px; }

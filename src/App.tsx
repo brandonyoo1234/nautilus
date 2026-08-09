@@ -453,6 +453,8 @@ function App() {
         ) : page === 'home' ? (
           cloudAuth.signedIn && !cloudAuth.workspace && !demoMode ? (
             <CloudSetupPage user={cloudAuth.user} onConnected={(workspace) => { setCloudAuth((current) => ({ ...current, workspace })); setToast(`Connected ${workspace.repo}.`); window.location.reload() }} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudAuth({ loading: false, signedIn: false }); }} />
+          ) : cloudAuth.signedIn && cloudAuth.workspace && session.phase !== 'connected' && !demoMode ? (
+            <CloudAgentSetupPage workspace={cloudAuth.workspace} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudAuth({ loading: false, signedIn: false }); }} />
           ) :
           mode === 'welcome' ? (
             <WelcomePage
@@ -609,6 +611,48 @@ function CloudSetupPage({ user, onConnected, onSignOut }: { user?: CloudAuthStat
       {error && <div className="setup-error"><AlertCircle size={16} />{error}</div>}
       <button className="primary-button setup-submit" onClick={connect} disabled={!selected || saving}>{saving ? 'Connecting…' : 'Connect this project'} <ArrowRight size={17} /></button>
       <div className="setup-provider-note"><Sparkles size={17} /><span><strong>Next: choose your coding agent</strong><small>Codex and Claude connections are kept per workspace and never use someone else’s account.</small></span></div>
+      <button className="text-button" onClick={() => void onSignOut()}>Sign out</button>
+    </section>
+  </div>
+}
+
+function CloudAgentSetupPage({ workspace, onSignOut }: { workspace: { owner: string; repo: string }; onSignOut: () => Promise<void> }) {
+  const [providers, setProviders] = useState<Array<{ id: string; name: string; configured: boolean; available: boolean; note?: string }>>([])
+  const [provider, setProvider] = useState('openai-codex')
+  const [apiKey, setApiKey] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const refresh = () => fetch('/api/providers', { headers: { Accept: 'application/json' } }).then((response) => response.json() as Promise<{ providers: typeof providers }>).then((result) => { setProviders(result.providers ?? []); setLoading(false) }).catch(() => setLoading(false))
+  useEffect(() => { void refresh() }, [])
+  const selected = providers.find((item) => item.id === provider)
+  const save = async () => {
+    if (saving || !apiKey.trim()) return
+    setSaving(true); setMessage(null)
+    try {
+      const response = await fetch('/api/providers', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ provider, apiKey }) })
+      const result = await response.json() as { error?: string }
+      if (!response.ok) throw new Error(result.error || 'Could not connect that provider.')
+      setApiKey(''); setMessage('Provider connected. The key is stored in the repository’s encrypted Actions secrets.'); await refresh()
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not connect that provider.')
+    } finally { setSaving(false) }
+  }
+  return <div className="page setup-page">
+    <section className="setup-card">
+      <span className="eyebrow">Project connected</span>
+      <h1>{workspace.repo}</h1>
+      <p>Connect the agent account you want Nautilus to use. This is your key, not the builder’s account, and it stays inside the connected project.</p>
+      <label className="setup-label" htmlFor="provider-select">Coding agent</label>
+      <select id="provider-select" value={provider} onChange={(event) => setProvider(event.target.value)} disabled={saving || loading}>
+        {providers.map((item) => <option key={item.id} value={item.id}>{item.name}{item.available ? '' : ' · adapter next'}</option>)}
+      </select>
+      <label className="setup-label" htmlFor="provider-key">Provider API key</label>
+      <input id="provider-key" className="setup-key" type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={provider === 'openai-codex' ? 'Paste your OpenAI project key' : 'Paste your Anthropic key'} disabled={saving || !selected?.available} />
+      {selected?.note && <p className="setup-hint">{selected.note}</p>}
+      {message && <div className="setup-success"><CheckCircle2 size={16} />{message}</div>}
+      <button className="primary-button setup-submit" onClick={save} disabled={!apiKey.trim() || saving || !selected?.available}>{saving ? 'Saving securely…' : selected?.configured ? 'Replace provider key' : 'Connect agent'} <ArrowRight size={17} /></button>
+      <div className="setup-provider-note"><LockKeyhole size={17} /><span><strong>Stored in encrypted repository secrets</strong><small>Nautilus never puts your key in the browser, prompt, patch, or logs.</small></span></div>
       <button className="text-button" onClick={() => void onSignOut()}>Sign out</button>
     </section>
   </div>
