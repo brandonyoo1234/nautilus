@@ -543,6 +543,7 @@ function MobileNav({ page, attentionCount, onNavigate }: { page: Page; attention
 }
 
 function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionState; onPair: () => void; onSignIn: () => void; onDemo: () => void }) {
+  const authError = new URLSearchParams(window.location.search).get('auth_error')
   return (
     <div className="page welcome-page">
       <section className="welcome-hero">
@@ -558,7 +559,7 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
             <button className="ghost-button" onClick={onDemo}>Explore demo</button>
           </div>
           <p className="welcome-note"><Cloud size={14} /> Sign in with GitHub, choose a repository, then connect Claude or Codex.</p>
-          {session.message && <div className="welcome-message"><Info size={16} /><span>{session.message}</span></div>}
+          {(session.message || authError === 'github_not_configured') && <div className="welcome-message"><Info size={16} /><span>{authError === 'github_not_configured' ? 'GitHub sign-in still needs to be connected by the Nautilus owner.' : session.message}</span></div>}
         </div>
         <div className="welcome-laptop"><MonitorOff size={15} /> Your computer does not need to stay on</div>
       </section>

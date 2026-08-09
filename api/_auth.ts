@@ -62,7 +62,7 @@ function secureCookie(name: string, value: string, maxAge: number) {
 
 export function githubStart(request: ApiRequest, response: ApiResponse) {
   const clientId = process.env.GITHUB_OAUTH_CLIENT_ID
-  if (!clientId) throw new ApiError(503, 'GitHub sign-in is not configured yet.')
+  if (!clientId) return response.redirect(`${appUrl(request)}/?auth_error=github_not_configured`)
   const nonce = randomBytes(24).toString('hex')
   const state = `${b64(Buffer.from(JSON.stringify({ nonce, createdAt: Date.now() })))}.${b64(createHmac('sha256', secret()).update(nonce).digest())}`
   response.setHeader('Set-Cookie', secureCookie(STATE_COOKIE, state, 600))
