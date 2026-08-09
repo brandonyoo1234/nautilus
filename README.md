@@ -15,6 +15,8 @@ Git branches, workflow runs, patch hashes, and draft pull requests remain availa
 
 This repository contains a real single-owner alpha plus an explicit demo mode.
 
+The deployed alpha is intentionally not multi-user yet. The cloud-first multi-user contract is documented in [cloud-first-multi-user.md](docs/cloud-first-multi-user.md); it requires GitHub OAuth, encrypted sessions, workspace storage, and per-user provider connections.
+
 - The React PWA and protected Vercel API are implemented.
 - The cloud worker is split into two pinned GitHub Actions workflows.
 - The generation worker has read-only repository access and cannot push.
