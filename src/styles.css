@@ -484,6 +484,18 @@ a:focus-visible {
   margin-top: 28px;
 }
 
+.welcome-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 18px 0 0;
+  color: #9ab0ae;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.welcome-note svg { color: var(--seafoam); }
+
 .welcome-message {
   display: flex;
   align-items: flex-start;

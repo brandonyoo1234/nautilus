@@ -438,6 +438,7 @@ function App() {
             <WelcomePage
               session={session}
               onPair={() => setPairOpen(true)}
+              onSignIn={() => { window.location.href = '/api/auth-github-start' }}
               onDemo={() => { setDemoMode(true); setSession((current) => current.phase === 'checking' ? { phase: 'unpaired' } : current) }}
             />
           ) : (
@@ -517,7 +518,7 @@ function MobileNav({ page, attentionCount, onNavigate }: { page: Page; attention
   )
 }
 
-function WelcomePage({ session, onPair, onDemo }: { session: SessionState; onPair: () => void; onDemo: () => void }) {
+function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionState; onPair: () => void; onSignIn: () => void; onDemo: () => void }) {
   return (
     <div className="page welcome-page">
       <section className="welcome-hero">
@@ -526,11 +527,13 @@ function WelcomePage({ session, onPair, onDemo }: { session: SessionState; onPai
         <div className="welcome-copy">
           <span className="eyebrow">Code from anywhere</span>
           <h1>Keep building while your computer is off.</h1>
-          <p>Nautilus works from a safe online copy of your code. Ask from your phone, review the result, then accept the update when you are ready.</p>
+          <p>Connect a cloud copy of your project, choose your own coding agent, and keep working from your phone while your computer is off.</p>
           <div className="welcome-actions">
-            <button className="primary-button" onClick={onPair}>Pair this device <ArrowRight size={17} /></button>
+            <button className="primary-button" onClick={onSignIn}>Connect a workspace <ArrowRight size={17} /></button>
+            <button className="ghost-button" onClick={onPair}>Owner alpha</button>
             <button className="ghost-button" onClick={onDemo}>Explore demo</button>
           </div>
+          <p className="welcome-note"><Cloud size={14} /> Sign in with GitHub, choose a repository, then connect Claude or Codex.</p>
           {session.message && <div className="welcome-message"><Info size={16} /><span>{session.message}</span></div>}
         </div>
         <div className="welcome-laptop"><MonitorOff size={15} /> Your computer does not need to stay on</div>
