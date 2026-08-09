@@ -45,8 +45,23 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       const names = new Set(result.secrets.map((secret) => secret.name))
       return sendJson(response, 200, {
         providers: [
-          { id: 'openai-codex', name: 'OpenAI Codex', configured: names.has('OPENAI_API_KEY'), available: true },
-          { id: 'anthropic-claude', name: 'Claude', configured: names.has('ANTHROPIC_API_KEY'), available: true, note: 'Runs Claude Code in a separate, review-first GitHub Actions job.' },
+          {
+            id: 'openai-codex',
+            name: 'OpenAI Codex',
+            configured: names.has('OPENAI_API_KEY'),
+            available: true,
+            accountAvailable: false,
+            accountNote: 'ChatGPT/Codex subscriptions do not automatically authorize a cloud worker. Use an OpenAI API key for this project.',
+          },
+          {
+            id: 'anthropic-claude',
+            name: 'Claude',
+            configured: names.has('ANTHROPIC_API_KEY'),
+            available: true,
+            accountAvailable: false,
+            accountNote: 'Claude Pro/Max login is for Claude’s own apps and CLI. Use an Anthropic API key for a cloud worker.',
+            note: 'Runs Claude Code in a separate, review-first GitHub Actions job.',
+          },
         ],
       })
     }

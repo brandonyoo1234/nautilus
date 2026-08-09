@@ -30,7 +30,7 @@ GITHUB_OAUTH_CALLBACK_URL=https://your-deployment.example/api/auth-github-callba
 Once configured, **Connect a workspace** signs a person in with GitHub, lists their repositories, lets them choose one, installs the Nautilus workflows with one click, and securely saves their own provider key into that repository's encrypted Actions secrets. Task requests then use that signed-in workspace rather than the owner account.
 
 - The React PWA and protected Vercel API are implemented.
-- The cloud worker is split into two pinned GitHub Actions workflows and can run either Codex or Claude Code with the selected user's repository secret.
+- The cloud worker is split into two pinned GitHub Actions workflows and can run either Codex or Claude Code with the selected user's repository API secret. Paid ChatGPT/Codex or Claude subscriptions are not automatically API credentials; Nautilus does not request passwords, browser cookies, or session tokens.
 - The generation worker has read-only repository access and cannot push.
 - Review output is frozen into a three-day, SHA-256-verified patch artifact.
 - Accepting dispatches a separate publication worker with no model key.

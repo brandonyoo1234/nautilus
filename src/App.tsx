@@ -620,7 +620,7 @@ function CloudSetupPage({ user, onConnected, onSignOut }: { user?: CloudAuthStat
 }
 
 function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { owner: string; repo: string }; onReady: (provider: string) => void; onSignOut: () => Promise<void> }) {
-  const [providers, setProviders] = useState<Array<{ id: string; name: string; configured: boolean; available: boolean; note?: string }>>([])
+  const [providers, setProviders] = useState<Array<{ id: string; name: string; configured: boolean; available: boolean; note?: string; accountAvailable?: boolean; accountNote?: string }>>([])
   const [provider, setProvider] = useState('openai-codex')
   const [apiKey, setApiKey] = useState('')
   const [loading, setLoading] = useState(true)
@@ -653,13 +653,16 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
     <section className="setup-card">
       <span className="eyebrow">Project connected</span>
       <h1>{workspace.repo}</h1>
-      <p>Connect the agent account you want Nautilus to use. This is your key, not the builder’s account, and it stays inside the connected project.</p>
+      <p>Choose the agent that will work on this project. Nautilus runs it in the cloud, so your computer can be off.</p>
       <label className="setup-label" htmlFor="provider-select">Coding agent</label>
       <select id="provider-select" value={provider} onChange={(event) => setProvider(event.target.value)} disabled={saving || loading}>
         {providers.map((item) => <option key={item.id} value={item.id}>{item.name}{item.available ? '' : ' · adapter next'}</option>)}
       </select>
+      <div className="setup-provider-note"><Info size={17} /><span><strong>Subscription or API key?</strong><small>A paid ChatGPT/Codex or Claude plan does not automatically let a third-party cloud worker run jobs. Nautilus uses an official provider API key here. We never ask for your password, browser cookies, or session tokens.</small></span></div>
       <label className="setup-label" htmlFor="provider-key">Provider API key</label>
       <input id="provider-key" className="setup-key" type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={provider === 'openai-codex' ? 'Paste your OpenAI project key' : 'Paste your Anthropic key'} disabled={saving || !selected?.available} />
+      {!selected?.accountAvailable && <button className="ghost-button setup-submit" type="button" disabled title="Official account connection is not available for cloud jobs yet">Connect subscription (coming soon)</button>}
+      {selected?.accountNote && <p className="setup-hint">{selected.accountNote}</p>}
       {selected?.note && <p className="setup-hint">{selected.note}</p>}
       {message && <div className="setup-success"><CheckCircle2 size={16} />{message}</div>}
       <button className="primary-button setup-submit" onClick={save} disabled={!apiKey.trim() || saving || !selected?.available}>{saving ? 'Saving securely…' : selected?.configured ? 'Replace provider key' : 'Connect agent'} <ArrowRight size={17} /></button>

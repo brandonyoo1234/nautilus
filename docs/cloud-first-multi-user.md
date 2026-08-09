@@ -25,7 +25,7 @@ Unsaved files, local databases, ignored files, and machine-only secrets remain u
 
 ## Identity and provider ownership
 
-No-login is incompatible with multi-user private folders and personal agent accounts. The alpha uses GitHub OAuth for identity and repository consent. Each user connects their own provider account or API key; Nautilus never uses the builder's personal Claude or Codex account.
+No-login is incompatible with multi-user private folders and personal agent accounts. The alpha uses GitHub OAuth for identity and repository consent. Each user connects their own provider API key; Nautilus never uses the builder's personal Claude or Codex account. A paid ChatGPT/Codex or Claude subscription is not silently treated as API access: account OAuth/CLI authorization is only offered once the provider explicitly supports a server-side third-party integration.
 
 Provider credentials are stored server-side in the user's workspace secret store. They are injected only into an isolated run and are never sent to the phone, prompt, patch, logs, or browser storage.
 
@@ -44,6 +44,6 @@ The existing Actions workflows are still the execution engine in this alpha. The
 
 - GitHub OAuth as the only sign-in method initially.
 - GitHub repository connection first; add browser folder upload second.
-- OpenAI Codex and Claude Code API connections first; add other agents through the same provider adapter boundary.
+- OpenAI Codex and Claude Code API-key connections first; add provider-sanctioned account OAuth adapters only when their terms and token flow support cloud execution.
 - Review-first, draft output only, no direct default-branch writes.
 - One workspace per connected project and a clear “Disconnect” action.
