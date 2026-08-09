@@ -5,7 +5,7 @@ This is the product contract for the next Nautilus version. It replaces the curr
 ## What a person does
 
 1. Sign in with GitHub.
-2. Choose **Connect a repository** or **Upload a folder**.
+2. Choose **Connect a repository** (browser folder upload is not in this slice yet).
 3. Choose an agent provider: OpenAI Codex, Anthropic Claude, or another supported adapter.
 4. Approve the provider connection and choose the project permissions.
 5. Describe the change in plain language.
@@ -15,11 +15,11 @@ The user never needs to understand branches, workflow runs, or pull requests to 
 
 ## The powered-off boundary
 
-Nautilus does not remotely read an arbitrary powered-off Mac. A folder must be copied to a cloud workspace first. The first alpha supports:
+Nautilus does not remotely read an arbitrary powered-off Mac. A folder must be copied to a cloud workspace first. The current deployed slice supports:
 
 - GitHub repositories, using the latest pushed commit.
-- A browser upload that creates a private cloud workspace.
-- A small desktop sync helper later, which uploads local changes before sleep.
+- One-click installation of the Nautilus GitHub Actions workflows into the selected repository.
+- A browser upload and small desktop sync helper are planned next; both must upload local changes before sleep.
 
 Unsaved files, local databases, ignored files, and machine-only secrets remain unavailable until explicitly synced.
 
@@ -38,7 +38,7 @@ Provider credentials are stored server-side in the user's workspace secret store
 - Provider adapters with a common `plan`, `edit`, `check`, and `cancel` contract.
 - Review-bound approvals tied to the exact base commit and generated artifact hash.
 
-The existing Actions owner alpha can remain as a compatibility path while this coordinator is built. It must not be presented as the multi-user implementation.
+The existing Actions workflows are still the execution engine in this alpha. The signed-in workspace context now scopes task requests, while durable run history, isolated workers, and additional provider adapters remain follow-up work.
 
 ## Recommended setup defaults
 
@@ -47,4 +47,3 @@ The existing Actions owner alpha can remain as a compatibility path while this c
 - OpenAI and Anthropic API connections first; add other agents through adapters.
 - Review-first, draft output only, no direct default-branch writes.
 - One workspace per connected project and a clear “Disconnect” action.
-
