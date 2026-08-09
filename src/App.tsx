@@ -454,7 +454,7 @@ function App() {
           />
         ) : page === 'home' ? (
           cloudAuth.signedIn && !cloudAuth.workspace && !demoMode ? (
-            <CloudSetupPage user={cloudAuth.user} onConnected={(workspace) => { setCloudAuth((current) => ({ ...current, workspace })); setToast(`Connected ${workspace.repo}.`); window.location.reload() }} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudAuth({ loading: false, signedIn: false }); }} />
+            <CloudSetupPage onConnected={(workspace) => { setCloudAuth((current) => ({ ...current, workspace })); setToast(`Connected ${workspace.repo}.`); window.location.reload() }} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudAuth({ loading: false, signedIn: false }); }} />
           ) : cloudAuth.signedIn && cloudAuth.workspace && !cloudReady && !demoMode ? (
             <CloudAgentSetupPage workspace={cloudAuth.workspace} onReady={(provider) => { setCloudProvider(provider); setCloudReady(true) }} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudReady(false); setCloudAuth({ loading: false, signedIn: false }); }} />
           ) :
@@ -575,7 +575,7 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
   )
 }
 
-function CloudSetupPage({ user, onConnected, onSignOut }: { user?: CloudAuthState['user']; onConnected: (workspace: { owner: string; repo: string }) => void; onSignOut: () => Promise<void> }) {
+function CloudSetupPage({ onConnected, onSignOut }: { onConnected: (workspace: { owner: string; repo: string }) => void; onSignOut: () => Promise<void> }) {
   const [repositories, setRepositories] = useState<Array<{ name: string; fullName: string; private: boolean; owner: string }>>([])
   const [selected, setSelected] = useState('')
   const [loading, setLoading] = useState(true)
@@ -603,16 +603,17 @@ function CloudSetupPage({ user, onConnected, onSignOut }: { user?: CloudAuthStat
   }
   return <div className="page setup-page">
     <section className="setup-card">
+      <div className="setup-progress" aria-label="Setup step 1 of 2"><span className="is-active"><b>1</b><small>Project</small></span><i /><span><b>2</b><small>Agent</small></span></div>
       <span className="eyebrow">Cloud workspace</span>
-      <h1>Welcome{user?.login ? `, ${user.login}` : ''}.</h1>
-      <p>Choose the project Nautilus should work on. Your computer can be asleep because this uses the latest copy already in GitHub.</p>
+      <h1>Pick a project.</h1>
+      <p>One quick step: choose the folder Nautilus should work on. Your computer can be asleep because the cloud uses the latest copy in GitHub.</p>
       <label className="setup-label" htmlFor="repo-select">Project repository</label>
       <select id="repo-select" value={selected} onChange={(event) => setSelected(event.target.value)} disabled={loading || saving}>
         <option value="">{loading ? 'Loading your repositories…' : repositories.length ? 'Choose a repository' : 'No repositories found'}</option>
         {repositories.map((repo) => <option key={repo.fullName} value={repo.fullName}>{repo.fullName}{repo.private ? ' · private' : ''}</option>)}
       </select>
       {error && <div className="setup-error"><AlertCircle size={16} />{error}</div>}
-      <button className="primary-button setup-submit" onClick={connect} disabled={!selected || saving}>{saving ? 'Connecting…' : 'Connect this project'} <ArrowRight size={17} /></button>
+      <button className="primary-button setup-submit" onClick={connect} disabled={!selected || saving}>{saving ? 'Connecting…' : 'Continue'} <ArrowRight size={17} /></button>
       <div className="setup-provider-note"><Sparkles size={17} /><span><strong>Next: choose your coding agent</strong><small>Codex and Claude connections are kept per workspace and never use someone else’s account.</small></span></div>
       <button className="text-button" onClick={() => void onSignOut()}>Sign out</button>
     </section>
@@ -651,6 +652,7 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
   const start = async () => { if (installing || !selected?.configured) return; if (await install()) onReady(provider) }
   return <div className="page setup-page">
     <section className="setup-card">
+      <div className="setup-progress" aria-label="Setup step 2 of 2"><span className="is-done"><b>✓</b><small>Project</small></span><i className="is-done" /><span className="is-active"><b>2</b><small>Agent</small></span></div>
       <span className="eyebrow">Project connected</span>
       <h1>{workspace.repo}</h1>
       <p>Choose the agent that will work on this project. Nautilus runs it in the cloud, so your computer can be off.</p>
@@ -661,6 +663,7 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
       <div className="setup-provider-note"><Info size={17} /><span><strong>Subscription or API key?</strong><small>A paid ChatGPT/Codex or Claude plan does not automatically let a third-party cloud worker run jobs. Nautilus uses an official provider API key here. We never ask for your password, browser cookies, or session tokens.</small></span></div>
       <label className="setup-label" htmlFor="provider-key">Provider API key</label>
       <input id="provider-key" className="setup-key" type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={provider === 'openai-codex' ? 'Paste your OpenAI project key' : 'Paste your Anthropic key'} disabled={saving || !selected?.available} />
+      <p className="setup-key-help">{provider === 'openai-codex' ? <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">Get an OpenAI key ↗</a> : <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">Get an Anthropic key ↗</a>} <span>·</span> It stays encrypted in your project.</p>
       {!selected?.accountAvailable && <button className="ghost-button setup-submit" type="button" disabled title="Official account connection is not available for cloud jobs yet">Connect subscription (coming soon)</button>}
       {selected?.accountNote && <p className="setup-hint">{selected.accountNote}</p>}
       {selected?.note && <p className="setup-hint">{selected.note}</p>}
