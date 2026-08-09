@@ -44,6 +44,6 @@ The existing Actions workflows are still the execution engine in this alpha. The
 
 - GitHub OAuth as the only sign-in method initially.
 - GitHub repository connection first; add browser folder upload second.
-- OpenAI and Anthropic API connections first; add other agents through adapters.
+- OpenAI Codex and Claude Code API connections first; add other agents through the same provider adapter boundary.
 - Review-first, draft output only, no direct default-branch writes.
 - One workspace per connected project and a clear “Disconnect” action.

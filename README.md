@@ -1,6 +1,6 @@
 # Nautilus
 
-Nautilus lets one owner ask for a code change from a phone while their computer is off. It works from the latest code already pushed to GitHub, prepares the change in GitHub Actions, shows the frozen patch for review, and only sends it back to GitHub after **Accept update**.
+Nautilus lets people ask for a code change from a phone while their computer is off. It works from the latest code already pushed to GitHub, prepares the change in GitHub Actions, shows the frozen patch for review, and only sends it back to GitHub after **Accept update**.
 
 The main interface deliberately uses four plain-language steps:
 
@@ -13,9 +13,9 @@ Git branches, workflow runs, patch hashes, and draft pull requests remain availa
 
 ## Current status
 
-This repository contains a real single-owner alpha plus an explicit demo mode.
+This repository contains a cloud-first multi-user alpha plus a backwards-compatible owner pairing flow and an explicit demo mode.
 
-The deployed alpha is intentionally not multi-user yet. The cloud-first multi-user contract is documented in [cloud-first-multi-user.md](docs/cloud-first-multi-user.md); it requires GitHub OAuth, encrypted sessions, workspace storage, and per-user provider connections.
+The deployed multi-user path uses GitHub OAuth, encrypted sessions, per-user repository workspaces, and per-workspace provider secrets. The current execution engine is GitHub Actions; a durable database and additional provider adapters are still future production hardening.
 
 The first multi-user slice is now scaffolded behind these production variables:
 
@@ -27,10 +27,10 @@ NAUTILUS_APP_URL=https://your-deployment.example
 GITHUB_OAUTH_CALLBACK_URL=https://your-deployment.example/api/auth-github-callback
 ```
 
-Once configured, **Connect a workspace** signs a person in with GitHub, lists their repositories, lets them choose one, and securely saves their own provider key into that repository's encrypted Actions secrets. The existing task runner remains the owner-alpha compatibility path until the per-user workspace coordinator is finished.
+Once configured, **Connect a workspace** signs a person in with GitHub, lists their repositories, lets them choose one, installs the Nautilus workflows with one click, and securely saves their own provider key into that repository's encrypted Actions secrets. Task requests then use that signed-in workspace rather than the owner account.
 
 - The React PWA and protected Vercel API are implemented.
-- The cloud worker is split into two pinned GitHub Actions workflows.
+- The cloud worker is split into two pinned GitHub Actions workflows and can run either Codex or Claude Code with the selected user's repository secret.
 - The generation worker has read-only repository access and cannot push.
 - Review output is frozen into a three-day, SHA-256-verified patch artifact.
 - Accepting dispatches a separate publication worker with no model key.
@@ -88,3 +88,4 @@ The URL fragment is saved locally and removed from the visible URL before the ap
 The powered-off Mac is not remotely controlled. GitHub and GitHub Actions are the always-on computer. Nautilus can only see committed and pushed code; unsaved files, local databases, and unpushed changes remain unavailable until synced.
 
 See [the live alpha guide](docs/live-alpha.md) for setup, API contracts, artifact verification, security boundaries, testing, and the planned GitHub App migration. See [the broader architecture](docs/architecture.md) for the production direction.
+For the deployed GitHub sign-in setup, follow [github-oauth-setup.md](docs/github-oauth-setup.md).

@@ -16,6 +16,10 @@ on:
       base_sha:
         required: true
         type: string
+      provider:
+        required: false
+        default: openai-codex
+        type: string
 
 permissions:
   contents: read
@@ -33,6 +37,7 @@ jobs:
       NAUTILUS_TITLE: ${{ inputs.title }}
       NAUTILUS_TASK: ${{ inputs.task }}
       NAUTILUS_BASE_SHA: ${{ inputs.base_sha }}
+      NAUTILUS_PROVIDER: ${{ inputs.provider }}
 
     steps:
       - name: Check out the approved project version
@@ -60,7 +65,8 @@ jobs:
             printf '%s\n' 'Use the existing project conventions. Run focused checks when possible and explain what changed.'
           } > .nautilus-task.md
 
-      - name: Make the update in a safe workspace
+      - name: Make the update with Codex
+        if: inputs.provider != 'anthropic-claude'
         uses: openai/codex-action@52fe01ec70a42f454c9d2ebd47598f9fd6893d56 # v1
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
@@ -71,6 +77,15 @@ jobs:
           sandbox: workspace-write
           safety-strategy: drop-sudo
           codex-args: '["--ephemeral", "--ignore-user-config"]'
+
+      - name: Make the update with Claude Code
+        if: inputs.provider == 'anthropic-claude'
+        shell: bash
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          npm install --global @anthropic-ai/claude-code
+          claude -p "$(cat .nautilus-task.md)" --output-format text --max-turns 10 --dangerously-skip-permissions > .nautilus-result.md
 
       - name: Enforce the safe-edit boundary
         shell: bash

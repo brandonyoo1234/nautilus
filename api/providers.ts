@@ -46,7 +46,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       return sendJson(response, 200, {
         providers: [
           { id: 'openai-codex', name: 'OpenAI Codex', configured: names.has('OPENAI_API_KEY'), available: true },
-          { id: 'anthropic-claude', name: 'Claude', configured: names.has('ANTHROPIC_API_KEY'), available: false, note: 'Adapter is next; your key can be saved now.' },
+          { id: 'anthropic-claude', name: 'Claude', configured: names.has('ANTHROPIC_API_KEY'), available: true, note: 'Runs Claude Code in a separate, review-first GitHub Actions job.' },
         ],
       })
     }
@@ -70,4 +70,3 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     return handleError(response, error)
   }
 }
-

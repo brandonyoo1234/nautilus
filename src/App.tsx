@@ -227,6 +227,7 @@ function App() {
   const [session, setSession] = useState<SessionState>({ phase: 'checking' })
   const [cloudAuth, setCloudAuth] = useState<CloudAuthState>({ loading: true, signedIn: false })
   const [cloudReady, setCloudReady] = useState(false)
+  const [cloudProvider, setCloudProvider] = useState('openai-codex')
   const [demoMode, setDemoMode] = useState(false)
   const [liveTasks, setLiveTasks] = useState<LiveTask[]>([])
   const [demoTasks, setDemoTasks] = useState<LiveTask[]>(sampleTasks)
@@ -394,7 +395,7 @@ function App() {
       setPairOpen(true)
       return
     }
-    const body = { title, instructions, ...(success ? { success } : {}), ...(avoid ? { avoid } : {}) }
+    const body = { title, instructions, ...(success ? { success } : {}), ...(avoid ? { avoid } : {}), ...(cloudReady ? { provider: cloudProvider } : {}) }
     const result = await apiRequest<{ task: LiveTask }>('/api/tasks', accessToken, { method: 'POST', body: JSON.stringify(body) })
     setLiveTasks((current) => upsertTask(current, result.task))
     openTask(result.task.id)
@@ -455,7 +456,7 @@ function App() {
           cloudAuth.signedIn && !cloudAuth.workspace && !demoMode ? (
             <CloudSetupPage user={cloudAuth.user} onConnected={(workspace) => { setCloudAuth((current) => ({ ...current, workspace })); setToast(`Connected ${workspace.repo}.`); window.location.reload() }} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudAuth({ loading: false, signedIn: false }); }} />
           ) : cloudAuth.signedIn && cloudAuth.workspace && !cloudReady && !demoMode ? (
-            <CloudAgentSetupPage workspace={cloudAuth.workspace} onReady={() => setCloudReady(true)} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudReady(false); setCloudAuth({ loading: false, signedIn: false }); }} />
+            <CloudAgentSetupPage workspace={cloudAuth.workspace} onReady={(provider) => { setCloudProvider(provider); setCloudReady(true) }} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudReady(false); setCloudAuth({ loading: false, signedIn: false }); }} />
           ) :
           mode === 'welcome' ? (
             <WelcomePage
@@ -617,7 +618,7 @@ function CloudSetupPage({ user, onConnected, onSignOut }: { user?: CloudAuthStat
   </div>
 }
 
-function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { owner: string; repo: string }; onReady: () => void; onSignOut: () => Promise<void> }) {
+function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { owner: string; repo: string }; onReady: (provider: string) => void; onSignOut: () => Promise<void> }) {
   const [providers, setProviders] = useState<Array<{ id: string; name: string; configured: boolean; available: boolean; note?: string }>>([])
   const [provider, setProvider] = useState('openai-codex')
   const [apiKey, setApiKey] = useState('')
@@ -660,7 +661,7 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
       {selected?.note && <p className="setup-hint">{selected.note}</p>}
       {message && <div className="setup-success"><CheckCircle2 size={16} />{message}</div>}
       <button className="primary-button setup-submit" onClick={save} disabled={!apiKey.trim() || saving || !selected?.available}>{saving ? 'Saving securely…' : selected?.configured ? 'Replace provider key' : 'Connect agent'} <ArrowRight size={17} /></button>
-      {selected?.configured && <button className="primary-button setup-submit" onClick={onReady}>Start prompting <ArrowRight size={17} /></button>}
+      {selected?.configured && <button className="primary-button setup-submit" onClick={() => onReady(provider)}>Start prompting <ArrowRight size={17} /></button>}
       {selected?.configured && <button className="ghost-button setup-submit" onClick={() => void install()} disabled={installing}>{installing ? 'Installing workflows…' : 'Install Nautilus workflows'}</button>}
       <div className="setup-provider-note"><LockKeyhole size={17} /><span><strong>Stored in encrypted repository secrets</strong><small>Nautilus never puts your key in the browser, prompt, patch, or logs.</small></span></div>
       <button className="text-button" onClick={() => void onSignOut()}>Sign out</button>
