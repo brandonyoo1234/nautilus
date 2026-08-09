@@ -21,7 +21,8 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     if (!session || !workspace) throw new ApiError(401, 'Sign in and connect a project first.')
     const source = process.env.NAUTILUS_REPOSITORY
     if (!source) throw new ApiError(503, 'Nautilus workflow templates are not configured.')
-    const sourceFiles = await Promise.all(files.map((file) => github<{ content: string }>(session.accessToken, `/repos/${source}/contents/.github/workflows/${file}`)))
+    const templateToken = process.env.GITHUB_CONTROL_TOKEN || session.accessToken
+    const sourceFiles = await Promise.all(files.map((file) => github<{ content: string }>(templateToken, `/repos/${source}/contents/.github/workflows/${file}`)))
     const repoPath = `/repos/${encodeURIComponent(workspace.owner)}/${encodeURIComponent(workspace.repo)}/contents/.github/workflows`
     const repo = await github<{ default_branch: string }>(session.accessToken, `/repos/${encodeURIComponent(workspace.owner)}/${encodeURIComponent(workspace.repo)}`)
     for (let index = 0; index < files.length; index += 1) {
