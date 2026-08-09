@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { ApiRequest, ApiResponse } from './_types.js'
-import { ApiError } from './_shared.js'
+import { ApiError, type GitHubContext } from './_shared.js'
 
 const SESSION_COOKIE = 'nautilus_session'
 const STATE_COOKIE = 'nautilus_oauth_state'
@@ -126,6 +126,13 @@ export function getWorkspace(request: ApiRequest) {
   } catch {
     return null
   }
+}
+
+export function getCloudContext(request: ApiRequest): GitHubContext | null {
+  const session = getGitHubSession(request)
+  const workspace = getWorkspace(request)
+  if (!session || !workspace) return null
+  return { token: session.accessToken, owner: workspace.owner, repo: workspace.repo }
 }
 
 export function setWorkspace(response: ApiResponse, workspace: WorkspaceSelection) {

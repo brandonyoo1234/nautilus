@@ -147,12 +147,12 @@ function readInitialToken() {
   return window.localStorage.getItem(TOKEN_KEY)?.trim() || null
 }
 
-async function apiRequest<T>(path: string, token: string, options?: RequestInit): Promise<T> {
+async function apiRequest<T>(path: string, token?: string | null, options?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...options,
     headers: {
       Accept: 'application/json',
-      Authorization: `Bearer ${token}`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options?.body ? { 'Content-Type': 'application/json' } : {}),
       ...options?.headers,
     },
@@ -226,6 +226,7 @@ function App() {
   const [accessToken, setAccessToken] = useState<string | null>(() => readInitialToken())
   const [session, setSession] = useState<SessionState>({ phase: 'checking' })
   const [cloudAuth, setCloudAuth] = useState<CloudAuthState>({ loading: true, signedIn: false })
+  const [cloudReady, setCloudReady] = useState(false)
   const [demoMode, setDemoMode] = useState(false)
   const [liveTasks, setLiveTasks] = useState<LiveTask[]>([])
   const [demoTasks, setDemoTasks] = useState<LiveTask[]>(sampleTasks)
@@ -237,10 +238,10 @@ function App() {
   const [toast, setToast] = useState<string | null>(null)
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
 
-  const mode: ProductMode = demoMode ? 'demo' : session.phase === 'connected' ? 'live' : 'welcome'
+  const mode: ProductMode = demoMode ? 'demo' : (session.phase === 'connected' || cloudReady) ? 'live' : 'welcome'
   const tasks = mode === 'demo' ? demoTasks : liveTasks
   const selectedTask = selectedTaskId ? tasks.find((task) => task.id === selectedTaskId) : undefined
-  const project = mode === 'demo' ? 'Sample Storefront' : session.project
+  const project = mode === 'demo' ? 'Sample Storefront' : session.project || (cloudAuth.workspace ? `${cloudAuth.workspace.owner}/${cloudAuth.workspace.repo}` : undefined)
 
   const verifySession = useCallback(async (token: string | null) => {
     if (!token) {
@@ -389,7 +390,7 @@ function App() {
       setToast('Demo task started. Nothing outside this browser will change.')
       return
     }
-    if (mode !== 'live' || !accessToken) {
+    if (mode !== 'live' || (!accessToken && !cloudReady)) {
       setPairOpen(true)
       return
     }
@@ -408,7 +409,7 @@ function App() {
       setToast('Demo update accepted. Nothing was sent anywhere.')
       return
     }
-    if (!accessToken) throw new Error('Pair this device before accepting an update.')
+    if (!accessToken && !cloudReady) throw new Error('Connect a workspace before accepting an update.')
     const result = await apiRequest<{ task: LiveTask }>('/api/accept', accessToken, { method: 'POST', body: JSON.stringify({ id: task.id }) })
     setLiveTasks((current) => upsertTask(current, result.task))
     setAcceptTask(null)
@@ -453,8 +454,8 @@ function App() {
         ) : page === 'home' ? (
           cloudAuth.signedIn && !cloudAuth.workspace && !demoMode ? (
             <CloudSetupPage user={cloudAuth.user} onConnected={(workspace) => { setCloudAuth((current) => ({ ...current, workspace })); setToast(`Connected ${workspace.repo}.`); window.location.reload() }} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudAuth({ loading: false, signedIn: false }); }} />
-          ) : cloudAuth.signedIn && cloudAuth.workspace && session.phase !== 'connected' && !demoMode ? (
-            <CloudAgentSetupPage workspace={cloudAuth.workspace} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudAuth({ loading: false, signedIn: false }); }} />
+          ) : cloudAuth.signedIn && cloudAuth.workspace && !cloudReady && !demoMode ? (
+            <CloudAgentSetupPage workspace={cloudAuth.workspace} onReady={() => setCloudReady(true)} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudReady(false); setCloudAuth({ loading: false, signedIn: false }); }} />
           ) :
           mode === 'welcome' ? (
             <WelcomePage
@@ -616,7 +617,7 @@ function CloudSetupPage({ user, onConnected, onSignOut }: { user?: CloudAuthStat
   </div>
 }
 
-function CloudAgentSetupPage({ workspace, onSignOut }: { workspace: { owner: string; repo: string }; onSignOut: () => Promise<void> }) {
+function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { owner: string; repo: string }; onReady: () => void; onSignOut: () => Promise<void> }) {
   const [providers, setProviders] = useState<Array<{ id: string; name: string; configured: boolean; available: boolean; note?: string }>>([])
   const [provider, setProvider] = useState('openai-codex')
   const [apiKey, setApiKey] = useState('')
@@ -652,6 +653,7 @@ function CloudAgentSetupPage({ workspace, onSignOut }: { workspace: { owner: str
       {selected?.note && <p className="setup-hint">{selected.note}</p>}
       {message && <div className="setup-success"><CheckCircle2 size={16} />{message}</div>}
       <button className="primary-button setup-submit" onClick={save} disabled={!apiKey.trim() || saving || !selected?.available}>{saving ? 'Saving securely…' : selected?.configured ? 'Replace provider key' : 'Connect agent'} <ArrowRight size={17} /></button>
+      {selected?.configured && <button className="primary-button setup-submit" onClick={onReady}>Start prompting <ArrowRight size={17} /></button>}
       <div className="setup-provider-note"><LockKeyhole size={17} /><span><strong>Stored in encrypted repository secrets</strong><small>Nautilus never puts your key in the browser, prompt, patch, or logs.</small></span></div>
       <button className="text-button" onClick={() => void onSignOut()}>Sign out</button>
     </section>

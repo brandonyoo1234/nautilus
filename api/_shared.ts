@@ -27,6 +27,12 @@ export interface LiveTask {
   }
 }
 
+export interface GitHubContext {
+  token: string
+  owner: string
+  repo: string
+}
+
 interface GitHubWorkflowRun {
   id: number
   status: string
@@ -117,8 +123,8 @@ export function requireMethod(request: ApiRequest, allowed: string[]) {
   if (!request.method || !allowed.includes(request.method)) throw new ApiError(405, 'That action is not supported.')
 }
 
-export function getProject() {
-  const repository = process.env.NAUTILUS_REPOSITORY
+export function getProject(context?: GitHubContext) {
+  const repository = context ? `${context.owner}/${context.repo}` : process.env.NAUTILUS_REPOSITORY
   if (!repository || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
     throw new ApiError(503, 'No GitHub project is connected yet.')
   }
@@ -126,6 +132,7 @@ export function getProject() {
   return {
     owner,
     repo,
+    token: context?.token,
     repository,
     project: repo,
     generateWorkflow: process.env.NAUTILUS_GENERATE_WORKFLOW || 'nautilus-generate.yml',
@@ -133,26 +140,20 @@ export function getProject() {
   }
 }
 
-function getControlToken() {
-  const token = process.env.GITHUB_CONTROL_TOKEN
-  if (!token) throw new ApiError(503, 'GitHub control is not configured yet.')
-  return token
-}
-
-function githubHeaders(extra?: HeadersInit) {
+function githubHeaders(token: string, extra?: HeadersInit) {
   return {
     Accept: 'application/vnd.github+json',
-    Authorization: `Bearer ${getControlToken()}`,
+    Authorization: `Bearer ${token}`,
     'X-GitHub-Api-Version': API_VERSION,
     'User-Agent': 'nautilus-owner-alpha',
     ...extra,
   }
 }
 
-async function github<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function github<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`https://api.github.com${path}`, {
     ...init,
-    headers: githubHeaders(init.headers),
+    headers: githubHeaders(token, init.headers),
   })
   if (!response.ok) {
     const requestId = response.headers.get('x-github-request-id')
@@ -177,18 +178,18 @@ function parseRunTitle(displayTitle: string, prefix: string) {
   return { id, title }
 }
 
-async function listRuns(workflow: string) {
-  const { owner, repo } = getProject()
+async function listRuns(context: GitHubContext, workflow: string) {
+  const { owner, repo } = getProject(context)
   const result = await github<{ workflow_runs: GitHubWorkflowRun[] }>(
-    `/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflow)}/runs?event=workflow_dispatch&per_page=50`,
+    context.token, `/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(workflow)}/runs?event=workflow_dispatch&per_page=50`,
   )
   return result.workflow_runs
 }
 
-async function findPullRequest(taskId: string) {
-  const { owner, repo } = getProject()
+async function findPullRequest(context: GitHubContext, taskId: string) {
+  const { owner, repo } = getProject(context)
   const head = encodeURIComponent(`${owner}:nautilus/${taskId}`)
-  const pulls = await github<GitHubPullRequest[]>(`/repos/${owner}/${repo}/pulls?state=all&head=${head}&per_page=1`)
+  const pulls = await github<GitHubPullRequest[]>(context.token, `/repos/${owner}/${repo}/pulls?state=all&head=${head}&per_page=1`)
   return pulls[0]
 }
 
@@ -204,10 +205,10 @@ function taskStatus(generate: GitHubWorkflowRun, publish?: GitHubWorkflowRun, pu
   return generate.conclusion === 'success' ? 'ready' : 'failed'
 }
 
-function toTask(generate: GitHubWorkflowRun, publish?: GitHubWorkflowRun, pull?: GitHubPullRequest): LiveTask {
+function toTask(context: GitHubContext, generate: GitHubWorkflowRun, publish?: GitHubWorkflowRun, pull?: GitHubPullRequest): LiveTask {
   const parsed = parseRunTitle(generate.display_title, GENERATE_PREFIX)
   if (!parsed) throw new ApiError(500, 'A task record was malformed.')
-  const { project } = getProject()
+  const { project } = getProject(context)
   return {
     id: parsed.id,
     title: parsed.title,
@@ -226,9 +227,9 @@ function toTask(generate: GitHubWorkflowRun, publish?: GitHubWorkflowRun, pull?:
   }
 }
 
-async function runSets() {
-  const { generateWorkflow, publishWorkflow } = getProject()
-  const [generates, publishes] = await Promise.all([listRuns(generateWorkflow), listRuns(publishWorkflow)])
+async function runSets(context: GitHubContext) {
+  const { generateWorkflow, publishWorkflow } = getProject(context)
+  const [generates, publishes] = await Promise.all([listRuns(context, generateWorkflow), listRuns(context, publishWorkflow)])
   const publishById = new Map<string, GitHubWorkflowRun>()
   for (const run of publishes) {
     const parsed = parseRunTitle(run.display_title, PUBLISH_PREFIX)
@@ -240,41 +241,41 @@ async function runSets() {
   }
 }
 
-export async function listTasks() {
-  const { generates, publishById } = await runSets()
+export async function listTasks(context: GitHubContext) {
+  const { generates, publishById } = await runSets(context)
   return Promise.all(generates.map(async (generate) => {
     const parsed = parseRunTitle(generate.display_title, GENERATE_PREFIX)!
     const publish = publishById.get(parsed.id)
     const pull = publish?.status === 'completed' && publish.conclusion === 'success'
-      ? await findPullRequest(parsed.id)
+      ? await findPullRequest(context, parsed.id)
       : undefined
-    return toTask(generate, publish, pull)
+    return toTask(context, generate, publish, pull)
   }))
 }
 
-async function findRunsForTask(taskId: string) {
+async function findRunsForTask(context: GitHubContext, taskId: string) {
   if (!TASK_ID_PATTERN.test(taskId)) throw new ApiError(400, 'That task ID is not valid.')
-  const { generates, publishById } = await runSets()
+  const { generates, publishById } = await runSets(context)
   const generate = generates.find((run) => parseRunTitle(run.display_title, GENERATE_PREFIX)?.id === taskId)
   if (!generate) throw new ApiError(404, 'That task has not appeared in GitHub yet.')
   return { generate, publish: publishById.get(taskId) }
 }
 
-async function getArtifact(runId: number, taskId: string) {
-  const { owner, repo } = getProject()
+async function getArtifact(context: GitHubContext, runId: number, taskId: string) {
+  const { owner, repo } = getProject(context)
   const result = await github<{ artifacts: GitHubArtifact[] }>(
-    `/repos/${owner}/${repo}/actions/runs/${runId}/artifacts?name=${encodeURIComponent(`nautilus-${taskId}`)}&per_page=10`,
+    context.token, `/repos/${owner}/${repo}/actions/runs/${runId}/artifacts?name=${encodeURIComponent(`nautilus-${taskId}`)}&per_page=10`,
   )
   const artifact = result.artifacts.find((candidate) => !candidate.expired)
   if (!artifact) throw new ApiError(409, 'The review files are still being prepared.')
   return artifact
 }
 
-async function readArtifact(run: GitHubWorkflowRun, taskId: string) {
-  const artifact = await getArtifact(run.id, taskId)
-  const { owner, repo } = getProject()
+async function readArtifact(context: GitHubContext, run: GitHubWorkflowRun, taskId: string) {
+  const artifact = await getArtifact(context, run.id, taskId)
+  const { owner, repo } = getProject(context)
   const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/actions/artifacts/${artifact.id}/zip`, {
-    headers: githubHeaders(),
+    headers: githubHeaders(context.token),
     redirect: 'follow',
   })
   if (!response.ok) throw new ApiError(502, 'GitHub could not download the review files.')
@@ -335,15 +336,15 @@ function patchFiles(patch: string) {
   })
 }
 
-export async function getTask(taskId: string, includeDetails = true) {
-  const { generate, publish } = await findRunsForTask(taskId)
+export async function getTask(context: GitHubContext, taskId: string, includeDetails = true) {
+  const { generate, publish } = await findRunsForTask(context, taskId)
   const pull = publish?.status === 'completed' && publish.conclusion === 'success'
-    ? await findPullRequest(taskId)
+    ? await findPullRequest(context, taskId)
     : undefined
-  const task = toTask(generate, publish, pull)
+  const task = toTask(context, generate, publish, pull)
   if (!includeDetails || generate.status !== 'completed' || generate.conclusion !== 'success') return task
 
-  const review = await readArtifact(generate, taskId)
+  const review = await readArtifact(context, generate, taskId)
   task.summary = review.report.summary?.trim().slice(0, 4000) || 'The requested update is ready to review.'
   task.files = patchFiles(review.patch)
   task.checks = review.report.checks?.length
@@ -358,7 +359,7 @@ export async function getTask(taskId: string, includeDetails = true) {
   return task
 }
 
-export async function createTask(input: unknown) {
+export async function createTask(context: GitHubContext, input: unknown) {
   if (!input || typeof input !== 'object') throw new ApiError(400, 'Describe what you want Nautilus to change.')
   const body = input as Record<string, unknown>
   const rawTitle = typeof body.title === 'string' ? body.title : ''
@@ -373,9 +374,9 @@ export async function createTask(input: unknown) {
   if (title.length < 3 || instructions.length < 8) throw new ApiError(400, 'Add a short title and a little more detail.')
 
   const id = randomBytes(6).toString('hex')
-  const { owner, repo, generateWorkflow, project } = getProject()
-  const repository = await github<{ default_branch: string }>(`/repos/${owner}/${repo}`)
-  const commit = await github<{ sha: string }>(`/repos/${owner}/${repo}/commits/${encodeURIComponent(repository.default_branch)}`)
+  const { owner, repo, generateWorkflow, project } = getProject(context)
+  const repository = await github<{ default_branch: string }>(context.token, `/repos/${owner}/${repo}`)
+  const commit = await github<{ sha: string }>(context.token, `/repos/${owner}/${repo}/commits/${encodeURIComponent(repository.default_branch)}`)
   const task = [
     `Goal: ${instructions}`,
     success ? `How it should work when finished: ${success}` : '',
@@ -383,7 +384,7 @@ export async function createTask(input: unknown) {
   ].filter(Boolean).join('\n\n')
 
   const dispatch = await github<GitHubDispatch>(
-    `/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(generateWorkflow)}/dispatches`,
+    context.token, `/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(generateWorkflow)}/dispatches`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -410,19 +411,19 @@ export async function createTask(input: unknown) {
   } satisfies LiveTask
 }
 
-export async function acceptTask(taskId: string) {
-  const { generate, publish } = await findRunsForTask(taskId)
-  if (publish && (publish.status !== 'completed' || publish.conclusion === 'success')) return getTask(taskId)
+export async function acceptTask(context: GitHubContext, taskId: string) {
+  const { generate, publish } = await findRunsForTask(context, taskId)
+  if (publish && (publish.status !== 'completed' || publish.conclusion === 'success')) return getTask(context, taskId)
   if (generate.status !== 'completed' || generate.conclusion !== 'success') {
     throw new ApiError(409, 'That update is not ready to accept yet.')
   }
 
   const parsed = parseRunTitle(generate.display_title, GENERATE_PREFIX)!
-  const review = await readArtifact(generate, taskId)
-  const { owner, repo, publishWorkflow, project } = getProject()
-  const repository = await github<{ default_branch: string }>(`/repos/${owner}/${repo}`)
+  const review = await readArtifact(context, generate, taskId)
+  const { owner, repo, publishWorkflow, project } = getProject(context)
+  const repository = await github<{ default_branch: string }>(context.token, `/repos/${owner}/${repo}`)
   const dispatch = await github<GitHubDispatch>(
-    `/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(publishWorkflow)}/dispatches`,
+    context.token, `/repos/${owner}/${repo}/actions/workflows/${encodeURIComponent(publishWorkflow)}/dispatches`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -441,7 +442,7 @@ export async function acceptTask(taskId: string) {
   )
   const now = new Date().toISOString()
   return {
-    ...toTask(generate),
+    ...toTask(context, generate),
     status: 'working',
     project,
     updatedAt: now,
@@ -449,7 +450,7 @@ export async function acceptTask(taskId: string) {
     files: patchFiles(review.patch),
     checks: review.report.checks,
     technical: {
-      ...toTask(generate).technical,
+      ...toTask(context, generate).technical,
       publishWorkflowUrl: dispatch.html_url,
       baseSha: review.manifest.baseSha,
       patchSha256: review.manifest.patchSha256,
