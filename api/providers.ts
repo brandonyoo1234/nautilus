@@ -65,7 +65,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
           {
             id: 'openai-compatible',
             name: 'Any OpenAI-compatible provider',
-            configured: names.has('NAUTILUS_CUSTOM_API_KEY') && names.has('NAUTILUS_CUSTOM_API_URL'),
+            configured: names.has('NAUTILUS_CUSTOM_API_KEY') && names.has('NAUTILUS_CUSTOM_API_URL') && names.has('NAUTILUS_CUSTOM_MODEL'),
             available: true,
             accountAvailable: false,
             note: 'Use any provider or gateway that exposes the OpenAI Responses API. Nautilus sends the token as a bearer credential from the cloud runner.',
@@ -79,12 +79,13 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     const credentialType = body.credentialType === 'codex-access-token' ? 'codex-access-token' : 'api-key'
     const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : ''
     const endpoint = typeof body.baseUrl === 'string' ? body.baseUrl.trim() : ''
+    const model = typeof body.model === 'string' ? body.model.trim() : ''
     let endpointUrl: URL | undefined
     if (endpoint) {
       try { endpointUrl = new URL(endpoint) } catch { throw new ApiError(400, 'Enter a valid HTTPS Responses API URL.') }
       if (endpointUrl.protocol !== 'https:' || endpointUrl.username || endpointUrl.password || endpoint.length > 300) throw new ApiError(400, 'Enter a valid HTTPS Responses API URL.')
     }
-    if (!['openai-codex', 'anthropic-claude', 'openai-compatible'].includes(provider) || apiKey.length < 20 || apiKey.length > 500 || (credentialType === 'codex-access-token' && provider !== 'openai-codex') || (provider === 'openai-compatible' && !endpointUrl)) {
+    if (!['openai-codex', 'anthropic-claude', 'openai-compatible'].includes(provider) || apiKey.length < 20 || apiKey.length > 500 || (credentialType === 'codex-access-token' && provider !== 'openai-codex') || (provider === 'openai-compatible' && (!endpointUrl || model.length < 1 || model.length > 120))) {
       throw new ApiError(400, 'Enter a valid provider key.')
     }
     const secretName = credentialType === 'codex-access-token' ? 'CODEX_ACCESS_TOKEN' : provider === 'openai-codex' ? 'OPENAI_API_KEY' : provider === 'anthropic-claude' ? 'ANTHROPIC_API_KEY' : 'NAUTILUS_CUSTOM_API_KEY'
@@ -101,6 +102,12 @@ export default async function handler(request: ApiRequest, response: ApiResponse
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ encrypted_value: encryptedEndpoint, key_id: publicKey.key_id }),
+      })
+      const encryptedModel = await encryptSecret(model, publicKey.key)
+      await github(session.accessToken, `${base}/actions/secrets/NAUTILUS_CUSTOM_MODEL`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ encrypted_value: encryptedModel, key_id: publicKey.key_id }),
       })
     }
     return sendJson(response, 200, { provider, credentialType, configured: true, secretName })

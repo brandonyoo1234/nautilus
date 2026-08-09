@@ -107,6 +107,7 @@ jobs:
         with:
           openai-api-key: ${{ secrets.NAUTILUS_CUSTOM_API_KEY }}
           responses-api-endpoint: ${{ secrets.NAUTILUS_CUSTOM_API_URL }}
+          model: ${{ secrets.NAUTILUS_CUSTOM_MODEL }}
           prompt-file: .nautilus-task.md
           output-file: .nautilus-result.md
           model: gpt-5.6-sol
