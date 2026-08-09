@@ -625,6 +625,7 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
   const [provider, setProvider] = useState('openai-codex')
   const [credentialType, setCredentialType] = useState<'api-key' | 'codex-access-token'>('api-key')
   const [apiKey, setApiKey] = useState('')
+  const [baseUrl, setBaseUrl] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -636,7 +637,7 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
     if (saving || !apiKey.trim()) return
     setSaving(true); setMessage(null)
     try {
-      const response = await fetch('/api/providers', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ provider, credentialType, apiKey }) })
+      const response = await fetch('/api/providers', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ provider, credentialType, apiKey, ...(provider === 'openai-compatible' ? { baseUrl } : {}) }) })
       const result = await response.json() as { error?: string }
       if (!response.ok) throw new Error(result.error || 'Could not connect that provider.')
       setApiKey(''); setMessage('Provider connected. The key is stored in the repository’s encrypted Actions secrets.'); await refresh()
@@ -658,19 +659,20 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
       <h1>{workspace.repo}</h1>
       <p>Choose the agent that will work on this project. Nautilus runs it in the cloud, so your computer can be off.</p>
       <label className="setup-label" htmlFor="provider-select">Coding agent</label>
-      <select id="provider-select" value={provider} onChange={(event) => { setProvider(event.target.value); setCredentialType('api-key'); setApiKey('') }} disabled={saving || loading}>
+      <select id="provider-select" value={provider} onChange={(event) => { setProvider(event.target.value); setCredentialType('api-key'); setApiKey(''); setBaseUrl('') }} disabled={saving || loading}>
         {providers.map((item) => <option key={item.id} value={item.id}>{item.name}{item.available ? '' : ' · adapter next'}</option>)}
       </select>
       <div className="setup-provider-note"><Info size={17} /><span><strong>Choose how to connect</strong><small>Use an API key for any plan. Codex Business/Enterprise users can also use an official access token for trusted automation.</small></span></div>
       {selected?.accountAvailable && <div className="setup-choice" role="group" aria-label="Credential type"><button type="button" className={credentialType === 'api-key' ? 'selected' : ''} onClick={() => setCredentialType('api-key')}>API key</button><button type="button" className={credentialType === 'codex-access-token' ? 'selected' : ''} onClick={() => setCredentialType('codex-access-token')}>Codex account token</button></div>}
+      {provider === 'openai-compatible' && <><label className="setup-label" htmlFor="provider-url">Responses API URL</label><input id="provider-url" className="setup-key" type="url" autoComplete="url" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://your-provider.example/v1/responses" disabled={saving} /><p className="setup-key-help">Use the provider’s HTTPS Responses API endpoint. Your URL is stored as an encrypted project secret.</p></>}
       <label className="setup-label" htmlFor="provider-key">{credentialType === 'codex-access-token' ? 'Codex access token' : 'Provider API key'}</label>
       <input id="provider-key" className="setup-key" type="password" autoComplete="off" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={credentialType === 'codex-access-token' ? 'Paste your Codex access token' : provider === 'openai-codex' ? 'Paste your OpenAI project key' : 'Paste your Anthropic key'} disabled={saving || !selected?.available} />
-      <p className="setup-key-help">{credentialType === 'codex-access-token' ? <a href="https://chatgpt.com/admin/access-tokens" target="_blank" rel="noreferrer">Create a Codex token ↗</a> : provider === 'openai-codex' ? <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">Get an OpenAI key ↗</a> : <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">Get an Anthropic key ↗</a>} <span>·</span> It stays encrypted in your project.</p>
+      <p className="setup-key-help">{credentialType === 'codex-access-token' ? <a href="https://chatgpt.com/admin/access-tokens" target="_blank" rel="noreferrer">Create a Codex token ↗</a> : provider === 'openai-codex' ? <a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">Get an OpenAI key ↗</a> : provider === 'anthropic-claude' ? <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer">Get an Anthropic key ↗</a> : <span>Bring any compatible provider token</span>} <span>·</span> It stays encrypted in your project.</p>
       {!selected?.accountAvailable && <button className="ghost-button setup-submit" type="button" disabled title="Official account connection is not available for cloud jobs yet">Connect subscription (coming soon)</button>}
       {selected?.accountNote && <p className="setup-hint">{selected.accountNote}</p>}
       {selected?.note && <p className="setup-hint">{selected.note}</p>}
       {message && <div className="setup-success"><CheckCircle2 size={16} />{message}</div>}
-      <button className="primary-button setup-submit" onClick={save} disabled={!apiKey.trim() || saving || !selected?.available}>{saving ? 'Saving securely…' : selected?.configured ? 'Replace provider key' : 'Connect agent'} <ArrowRight size={17} /></button>
+      <button className="primary-button setup-submit" onClick={save} disabled={!apiKey.trim() || (provider === 'openai-compatible' && !baseUrl.trim()) || saving || !selected?.available}>{saving ? 'Saving securely…' : selected?.configured ? 'Replace provider connection' : 'Connect agent'} <ArrowRight size={17} /></button>
       {selected?.configured && <button className="primary-button setup-submit" onClick={() => void start()} disabled={installing}>Start prompting <ArrowRight size={17} /></button>}
       {selected?.configured && <button className="ghost-button setup-submit" onClick={() => void install()} disabled={installing}>{installing ? 'Installing workflows…' : 'Install Nautilus workflows'}</button>}
       <div className="setup-provider-note"><LockKeyhole size={17} /><span><strong>Stored in encrypted repository secrets</strong><small>Nautilus never puts your key in the browser, prompt, patch, or logs.</small></span></div>

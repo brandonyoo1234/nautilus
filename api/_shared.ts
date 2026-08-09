@@ -366,7 +366,7 @@ export async function createTask(context: GitHubContext, input: unknown) {
   const rawInstructions = typeof body.instructions === 'string' ? body.instructions : ''
   const rawSuccess = typeof body.success === 'string' ? body.success : ''
   const rawAvoid = typeof body.avoid === 'string' ? body.avoid : ''
-  const provider = body.provider === 'anthropic-claude' ? 'anthropic-claude' : 'openai-codex'
+  const provider = body.provider === 'anthropic-claude' ? 'anthropic-claude' : body.provider === 'openai-compatible' ? 'openai-compatible' : 'openai-codex'
 
   const title = rawTitle.replace(/[\r\n:]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
   const instructions = rawInstructions.trim().slice(0, 6000)

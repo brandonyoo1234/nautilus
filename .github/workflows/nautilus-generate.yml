@@ -67,7 +67,7 @@ jobs:
 
       - name: Select Codex credential
         id: codex-auth
-        if: inputs.provider != 'anthropic-claude'
+        if: inputs.provider == 'openai-codex'
         shell: bash
         env:
           CODEX_ACCESS_TOKEN: ${{ secrets.CODEX_ACCESS_TOKEN }}
@@ -79,7 +79,7 @@ jobs:
           fi
 
       - name: Make the update with Codex
-        if: inputs.provider != 'anthropic-claude' && steps.codex-auth.outputs.mode == 'api-key'
+        if: inputs.provider == 'openai-codex' && steps.codex-auth.outputs.mode == 'api-key'
         uses: openai/codex-action@52fe01ec70a42f454c9d2ebd47598f9fd6893d56 # v1
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
@@ -92,7 +92,7 @@ jobs:
           codex-args: '["--ephemeral", "--ignore-user-config"]'
 
       - name: Make the update with Codex account
-        if: inputs.provider != 'anthropic-claude' && steps.codex-auth.outputs.mode == 'access-token'
+        if: inputs.provider == 'openai-codex' && steps.codex-auth.outputs.mode == 'access-token'
         shell: bash
         env:
           CODEX_ACCESS_TOKEN: ${{ secrets.CODEX_ACCESS_TOKEN }}
@@ -100,6 +100,20 @@ jobs:
           npm install --global @openai/codex
           codex exec --ephemeral --ignore-user-config --sandbox workspace-write \
             --output-last-message .nautilus-result.md "$(cat .nautilus-task.md)"
+
+      - name: Make the update with an OpenAI-compatible provider
+        if: inputs.provider == 'openai-compatible'
+        uses: openai/codex-action@52fe01ec70a42f454c9d2ebd47598f9fd6893d56 # v1
+        with:
+          openai-api-key: ${{ secrets.NAUTILUS_CUSTOM_API_KEY }}
+          responses-api-endpoint: ${{ secrets.NAUTILUS_CUSTOM_API_URL }}
+          prompt-file: .nautilus-task.md
+          output-file: .nautilus-result.md
+          model: gpt-5.6-sol
+          effort: medium
+          sandbox: workspace-write
+          safety-strategy: drop-sudo
+          codex-args: '["--ephemeral", "--ignore-user-config"]'
 
       - name: Make the update with Claude Code
         if: inputs.provider == 'anthropic-claude'
