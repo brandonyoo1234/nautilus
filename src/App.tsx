@@ -623,8 +623,8 @@ function CloudAgentSetupPage({ workspace, onSignOut }: { workspace: { owner: str
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
-  const refresh = () => fetch('/api/providers', { headers: { Accept: 'application/json' } }).then((response) => response.json() as Promise<{ providers: typeof providers }>).then((result) => { setProviders(result.providers ?? []); setLoading(false) }).catch(() => setLoading(false))
-  useEffect(() => { void refresh() }, [])
+  const refresh = useCallback(() => fetch('/api/providers', { headers: { Accept: 'application/json' } }).then((response) => response.json() as Promise<{ providers: typeof providers }>).then((result) => { setProviders(result.providers ?? []); setLoading(false) }).catch(() => setLoading(false)), [])
+  useEffect(() => { void refresh() }, [refresh])
   const selected = providers.find((item) => item.id === provider)
   const save = async () => {
     if (saving || !apiKey.trim()) return
