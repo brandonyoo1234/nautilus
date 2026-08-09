@@ -4,9 +4,11 @@ import { ApiError } from './_shared.js'
 
 const SESSION_COOKIE = 'nautilus_session'
 const STATE_COOKIE = 'nautilus_oauth_state'
+const WORKSPACE_COOKIE = 'nautilus_workspace'
 const MAX_AGE = 60 * 60 * 24 * 30
 
 type GitHubSession = { accessToken: string; login: string; userId: number; createdAt: number }
+export type WorkspaceSelection = { owner: string; repo: string; selectedAt: number }
 
 function secret() {
   const value = process.env.NAUTILUS_SESSION_SECRET
@@ -112,6 +114,20 @@ export function getGitHubSession(request: ApiRequest) {
 }
 
 export function clearSession(response: ApiResponse) {
-  response.setHeader('Set-Cookie', secureCookie(SESSION_COOKIE, '', 0))
+  response.setHeader('Set-Cookie', `${secureCookie(SESSION_COOKIE, '', 0)}, ${secureCookie(WORKSPACE_COOKIE, '', 0)}`)
 }
 
+export function getWorkspace(request: ApiRequest) {
+  const cookie = parseCookies(request)[WORKSPACE_COOKIE]
+  if (!cookie) return null
+  try {
+    const workspace = JSON.parse(open(cookie)) as WorkspaceSelection
+    return workspace.owner && workspace.repo ? workspace : null
+  } catch {
+    return null
+  }
+}
+
+export function setWorkspace(response: ApiResponse, workspace: WorkspaceSelection) {
+  response.setHeader('Set-Cookie', secureCookie(WORKSPACE_COOKIE, seal(JSON.stringify(workspace)), MAX_AGE))
+}

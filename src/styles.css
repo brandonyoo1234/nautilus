@@ -407,6 +407,34 @@ a:focus-visible {
   padding-top: 32px;
 }
 
+.setup-page {
+  display: grid;
+  min-height: calc(100vh - 48px);
+  place-items: center;
+  padding: 48px 0;
+}
+
+.setup-card {
+  width: min(100%, 620px);
+  border: 1px solid var(--line-strong);
+  border-radius: 24px;
+  background: linear-gradient(145deg, rgba(14, 40, 47, .96), rgba(6, 20, 25, .98));
+  box-shadow: var(--shadow);
+  padding: clamp(26px, 5vw, 54px);
+}
+
+.setup-card h1 { margin: 12px 0 10px; font-size: clamp(34px, 5vw, 52px); letter-spacing: -.06em; }
+.setup-card > p { max-width: 510px; color: var(--muted); line-height: 1.7; }
+.setup-label { display: block; margin-top: 28px; color: var(--muted-2); font: 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.setup-card select { width: 100%; min-height: 48px; margin-top: 9px; border: 1px solid var(--line-strong); border-radius: 12px; color: var(--text); background: rgba(2, 12, 16, .74); padding: 0 13px; }
+.setup-submit { width: 100%; justify-content: center; margin-top: 16px; }
+.setup-error { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: var(--coral); font-size: 12px; }
+.setup-provider-note { display: flex; gap: 11px; align-items: flex-start; margin-top: 24px; border-top: 1px solid var(--line); padding-top: 20px; color: var(--seafoam); }
+.setup-provider-note span { display: grid; gap: 4px; }
+.setup-provider-note strong { color: var(--text); font-size: 12px; }
+.setup-provider-note small { color: var(--muted); line-height: 1.5; }
+.setup-card .text-button { margin-top: 24px; }
+
 .welcome-hero {
   position: relative;
   isolation: isolate;

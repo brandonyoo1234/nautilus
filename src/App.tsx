@@ -73,6 +73,13 @@ type SessionState = {
   message?: string
 }
 
+type CloudAuthState = {
+  loading: boolean
+  signedIn: boolean
+  user?: { login: string; userId: number }
+  workspace?: { owner: string; repo: string }
+}
+
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
@@ -218,6 +225,7 @@ function App() {
   const [page, setPage] = useState<Page>('home')
   const [accessToken, setAccessToken] = useState<string | null>(() => readInitialToken())
   const [session, setSession] = useState<SessionState>({ phase: 'checking' })
+  const [cloudAuth, setCloudAuth] = useState<CloudAuthState>({ loading: true, signedIn: false })
   const [demoMode, setDemoMode] = useState(false)
   const [liveTasks, setLiveTasks] = useState<LiveTask[]>([])
   const [demoTasks, setDemoTasks] = useState<LiveTask[]>(sampleTasks)
@@ -258,6 +266,15 @@ function App() {
   useEffect(() => {
     void verifySession(accessToken)
   }, [accessToken, verifySession])
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/auth-me', { headers: { Accept: 'application/json' } })
+      .then((response) => response.ok ? response.json() as Promise<{ signedIn: boolean; user?: CloudAuthState['user']; workspace?: CloudAuthState['workspace'] }> : Promise.reject(new Error('auth unavailable')))
+      .then((result) => { if (!cancelled) setCloudAuth({ loading: false, signedIn: result.signedIn, user: result.user, workspace: result.workspace }) })
+      .catch(() => { if (!cancelled) setCloudAuth({ loading: false, signedIn: false }) })
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     const handleInstallPrompt = (event: Event) => {
@@ -434,6 +451,9 @@ function App() {
             onStartAnother={() => { setSelectedTaskId(null); setPage('home') }}
           />
         ) : page === 'home' ? (
+          cloudAuth.signedIn && !cloudAuth.workspace && !demoMode ? (
+            <CloudSetupPage user={cloudAuth.user} onConnected={(workspace) => { setCloudAuth((current) => ({ ...current, workspace })); setToast(`Connected ${workspace.repo}.`); window.location.reload() }} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudAuth({ loading: false, signedIn: false }); }} />
+          ) :
           mode === 'welcome' ? (
             <WelcomePage
               session={session}
@@ -548,6 +568,50 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
       </section>
     </div>
   )
+}
+
+function CloudSetupPage({ user, onConnected, onSignOut }: { user?: CloudAuthState['user']; onConnected: (workspace: { owner: string; repo: string }) => void; onSignOut: () => Promise<void> }) {
+  const [repositories, setRepositories] = useState<Array<{ name: string; fullName: string; private: boolean; owner: string }>>([])
+  const [selected, setSelected] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    fetch('/api/workspaces', { headers: { Accept: 'application/json' } })
+      .then((response) => response.ok ? response.json() as Promise<{ repositories: typeof repositories }> : Promise.reject(new Error('Could not load repositories.')))
+      .then((result) => { setRepositories(result.repositories ?? []); setLoading(false) })
+      .catch((reason: Error) => { setError(reason.message); setLoading(false) })
+  }, [])
+  const connect = async () => {
+    const repo = repositories.find((item) => item.fullName === selected)
+    if (!repo || saving) return
+    setSaving(true)
+    try {
+      const response = await fetch('/api/workspaces', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ owner: repo.owner, repo: repo.name }) })
+      if (!response.ok) throw new Error('That project could not be connected.')
+      onConnected({ owner: repo.owner, repo: repo.name })
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'That project could not be connected.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  return <div className="page setup-page">
+    <section className="setup-card">
+      <span className="eyebrow">Cloud workspace</span>
+      <h1>Welcome{user?.login ? `, ${user.login}` : ''}.</h1>
+      <p>Choose the project Nautilus should work on. Your computer can be asleep because this uses the latest copy already in GitHub.</p>
+      <label className="setup-label" htmlFor="repo-select">Project repository</label>
+      <select id="repo-select" value={selected} onChange={(event) => setSelected(event.target.value)} disabled={loading || saving}>
+        <option value="">{loading ? 'Loading your repositories…' : repositories.length ? 'Choose a repository' : 'No repositories found'}</option>
+        {repositories.map((repo) => <option key={repo.fullName} value={repo.fullName}>{repo.fullName}{repo.private ? ' · private' : ''}</option>)}
+      </select>
+      {error && <div className="setup-error"><AlertCircle size={16} />{error}</div>}
+      <button className="primary-button setup-submit" onClick={connect} disabled={!selected || saving}>{saving ? 'Connecting…' : 'Connect this project'} <ArrowRight size={17} /></button>
+      <div className="setup-provider-note"><Sparkles size={17} /><span><strong>Next: choose your coding agent</strong><small>Codex and Claude connections are kept per workspace and never use someone else’s account.</small></span></div>
+      <button className="text-button" onClick={() => void onSignOut()}>Sign out</button>
+    </section>
+  </div>
 }
 
 function JourneyStrip({ connected, activeStatus }: { connected: boolean; activeStatus?: LiveStatus }) {
