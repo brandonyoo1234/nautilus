@@ -443,6 +443,10 @@ a:focus-visible {
 .setup-key-help { display: flex; gap: 8px; align-items: center; margin: 9px 0 0; color: var(--muted-2) !important; font-size: 11px !important; line-height: 1.4 !important; }
 .setup-key-help a { color: var(--seafoam); text-decoration: none; }
 .setup-key-help a:hover { text-decoration: underline; }
+.setup-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 18px; padding: 4px; border: 1px solid var(--line); border-radius: 13px; background: rgba(2, 12, 16, .45); }
+.setup-choice button { min-height: 38px; border: 0; border-radius: 9px; color: var(--muted); background: transparent; font: 11px var(--mono); cursor: pointer; }
+.setup-choice button:hover { color: var(--text); background: rgba(255, 255, 255, .04); }
+.setup-choice button.selected { color: var(--ink); background: var(--seafoam); box-shadow: 0 5px 16px rgba(140, 225, 209, .16); }
 .setup-submit { width: 100%; justify-content: center; margin-top: 16px; }
 .setup-error { display: flex; gap: 8px; align-items: center; margin-top: 12px; color: var(--coral); font-size: 12px; }
 .setup-success { display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; color: var(--seafoam); font-size: 12px; line-height: 1.5; }

@@ -65,8 +65,21 @@ jobs:
             printf '%s\n' 'Use the existing project conventions. Run focused checks when possible and explain what changed.'
           } > .nautilus-task.md
 
-      - name: Make the update with Codex
+      - name: Select Codex credential
+        id: codex-auth
         if: inputs.provider != 'anthropic-claude'
+        shell: bash
+        env:
+          CODEX_ACCESS_TOKEN: ${{ secrets.CODEX_ACCESS_TOKEN }}
+        run: |
+          if [[ -n "$CODEX_ACCESS_TOKEN" ]]; then
+            echo 'mode=access-token' >> "$GITHUB_OUTPUT"
+          else
+            echo 'mode=api-key' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Make the update with Codex
+        if: inputs.provider != 'anthropic-claude' && steps.codex-auth.outputs.mode == 'api-key'
         uses: openai/codex-action@52fe01ec70a42f454c9d2ebd47598f9fd6893d56 # v1
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
@@ -77,6 +90,16 @@ jobs:
           sandbox: workspace-write
           safety-strategy: drop-sudo
           codex-args: '["--ephemeral", "--ignore-user-config"]'
+
+      - name: Make the update with Codex account
+        if: inputs.provider != 'anthropic-claude' && steps.codex-auth.outputs.mode == 'access-token'
+        shell: bash
+        env:
+          CODEX_ACCESS_TOKEN: ${{ secrets.CODEX_ACCESS_TOKEN }}
+        run: |
+          npm install --global @openai/codex
+          codex exec --ephemeral --ignore-user-config --sandbox workspace-write \
+            --output-last-message .nautilus-result.md "$(cat .nautilus-task.md)"
 
       - name: Make the update with Claude Code
         if: inputs.provider == 'anthropic-claude'

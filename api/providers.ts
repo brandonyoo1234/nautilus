@@ -48,10 +48,10 @@ export default async function handler(request: ApiRequest, response: ApiResponse
           {
             id: 'openai-codex',
             name: 'OpenAI Codex',
-            configured: names.has('OPENAI_API_KEY'),
+            configured: names.has('OPENAI_API_KEY') || names.has('CODEX_ACCESS_TOKEN'),
             available: true,
-            accountAvailable: false,
-            accountNote: 'ChatGPT/Codex subscriptions do not automatically authorize a cloud worker. Use an OpenAI API key for this project.',
+            accountAvailable: true,
+            accountNote: 'Business/Enterprise workspaces can use a Codex access token for trusted automation. Plus/Pro subscriptions still need an OpenAI API key here.',
           },
           {
             id: 'anthropic-claude',
@@ -68,11 +68,12 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     if (!request.body || typeof request.body !== 'object') throw new ApiError(400, 'Choose an agent and add its key.')
     const body = request.body as Record<string, unknown>
     const provider = body.provider as Provider
+    const credentialType = body.credentialType === 'codex-access-token' ? 'codex-access-token' : 'api-key'
     const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : ''
-    if (!['openai-codex', 'anthropic-claude'].includes(provider) || apiKey.length < 20 || apiKey.length > 500) {
+    if (!['openai-codex', 'anthropic-claude'].includes(provider) || apiKey.length < 20 || apiKey.length > 500 || (credentialType === 'codex-access-token' && provider !== 'openai-codex')) {
       throw new ApiError(400, 'Enter a valid provider key.')
     }
-    const secretName = provider === 'openai-codex' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY'
+    const secretName = credentialType === 'codex-access-token' ? 'CODEX_ACCESS_TOKEN' : provider === 'openai-codex' ? 'OPENAI_API_KEY' : 'ANTHROPIC_API_KEY'
     const publicKey = await github<{ key: string; key_id: string }>(session.accessToken, `${base}/actions/secrets/public-key`)
     const encryptedValue = await encryptSecret(apiKey, publicKey.key)
     await github(session.accessToken, `${base}/actions/secrets/${secretName}`, {
@@ -80,7 +81,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ encrypted_value: encryptedValue, key_id: publicKey.key_id }),
     })
-    return sendJson(response, 200, { provider, configured: true, secretName })
+    return sendJson(response, 200, { provider, credentialType, configured: true, secretName })
   } catch (error) {
     return handleError(response, error)
   }
