@@ -53,7 +53,7 @@ function appUrl(request: ApiRequest) {
 }
 
 function callbackUrl(request: ApiRequest) {
-  return process.env.GITHUB_OAUTH_CALLBACK_URL || `${appUrl(request)}/api/auth/github-callback`
+  return process.env.GITHUB_OAUTH_CALLBACK_URL || `${appUrl(request)}/api/auth-github-callback`
 }
 
 function secureCookie(name: string, value: string, maxAge: number) {
