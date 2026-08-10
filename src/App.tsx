@@ -28,6 +28,7 @@ import {
   ShieldCheck,
   Sparkles,
   TestTube2,
+  UploadCloud,
   X,
   Zap,
 } from 'lucide-react'
@@ -79,6 +80,8 @@ type CloudAuthState = {
   user?: { login: string; userId: number }
   workspace?: { owner: string; repo: string }
 }
+
+type GuestWorkspaceState = { id: string; name: string; createdAt: number; uploadPath?: string }
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>
@@ -228,6 +231,8 @@ function App() {
   const [cloudAuth, setCloudAuth] = useState<CloudAuthState>({ loading: true, signedIn: false })
   const [cloudReady, setCloudReady] = useState(false)
   const [cloudProvider, setCloudProvider] = useState('openai-codex')
+  const [guestWorkspace, setGuestWorkspace] = useState<GuestWorkspaceState | null>(null)
+  const [guestOpen, setGuestOpen] = useState(false)
   const [demoMode, setDemoMode] = useState(false)
   const [liveTasks, setLiveTasks] = useState<LiveTask[]>([])
   const [demoTasks, setDemoTasks] = useState<LiveTask[]>(sampleTasks)
@@ -276,6 +281,13 @@ function App() {
       .then((result) => { if (!cancelled) setCloudAuth({ loading: false, signedIn: result.signedIn, user: result.user, workspace: result.workspace }) })
       .catch(() => { if (!cancelled) setCloudAuth({ loading: false, signedIn: false }) })
     return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
+    fetch('/api/guest-workspace', { headers: { Accept: 'application/json' } })
+      .then((response) => response.ok ? response.json() as Promise<{ workspace?: GuestWorkspaceState }> : Promise.reject(new Error('guest workspace unavailable')))
+      .then((result) => { if (result.workspace) setGuestWorkspace(result.workspace) })
+      .catch(() => undefined)
   }, [])
 
   useEffect(() => {
@@ -453,7 +465,9 @@ function App() {
             onStartAnother={() => { setSelectedTaskId(null); setPage('home') }}
           />
         ) : page === 'home' ? (
-          cloudAuth.signedIn && !cloudAuth.workspace && !demoMode ? (
+          guestOpen && !demoMode ? (
+            <GuestWorkspacePage workspace={guestWorkspace} onWorkspace={(workspace) => setGuestWorkspace(workspace)} onBack={() => setGuestOpen(false)} />
+          ) : cloudAuth.signedIn && !cloudAuth.workspace && !demoMode ? (
             <CloudSetupPage onConnected={(workspace) => { setCloudAuth((current) => ({ ...current, workspace })); setToast(`Connected ${workspace.repo}.`); window.location.reload() }} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudAuth({ loading: false, signedIn: false }); }} />
           ) : cloudAuth.signedIn && cloudAuth.workspace && !cloudReady && !demoMode ? (
             <CloudAgentSetupPage workspace={cloudAuth.workspace} onReady={(provider) => { setCloudProvider(provider); setCloudReady(true) }} onSignOut={async () => { await fetch('/api/auth-logout', { method: 'POST' }); setCloudReady(false); setCloudAuth({ loading: false, signedIn: false }); }} />
@@ -463,6 +477,7 @@ function App() {
               session={session}
               onPair={() => setPairOpen(true)}
               onSignIn={() => { window.location.href = '/api/auth-github-start' }}
+              onUpload={() => setGuestOpen(true)}
               onDemo={() => { setDemoMode(true); setSession((current) => current.phase === 'checking' ? { phase: 'unpaired' } : current) }}
             />
           ) : (
@@ -542,7 +557,7 @@ function MobileNav({ page, attentionCount, onNavigate }: { page: Page; attention
   )
 }
 
-function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionState; onPair: () => void; onSignIn: () => void; onDemo: () => void }) {
+function WelcomePage({ session, onPair, onSignIn, onUpload, onDemo }: { session: SessionState; onPair: () => void; onSignIn: () => void; onUpload: () => void; onDemo: () => void }) {
   const authError = new URLSearchParams(window.location.search).get('auth_error')
   return (
     <div className="page welcome-page">
@@ -555,10 +570,11 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
           <p>Connect a cloud copy of your project, choose your own coding agent, and keep working from your phone while your computer is off.</p>
           <div className="welcome-actions">
             <button className="primary-button" onClick={onSignIn}>Connect a workspace <ArrowRight size={17} /></button>
+            <button className="ghost-button" onClick={onUpload}>Upload a project <UploadCloud size={17} /></button>
             <button className="ghost-button" onClick={onPair}>Owner alpha</button>
             <button className="ghost-button" onClick={onDemo}>Explore demo</button>
           </div>
-          <p className="welcome-note"><Cloud size={14} /> Sign in with GitHub, choose a repository, then connect Claude or Codex.</p>
+          <p className="welcome-note"><Cloud size={14} /> Use GitHub for syncing, or upload a private project without GitHub.</p>
           {(session.message || authError === 'github_not_configured') && <div className="welcome-message"><Info size={16} /><span>{authError === 'github_not_configured' ? 'GitHub sign-in still needs to be connected by the Nautilus owner.' : session.message}</span></div>}
         </div>
         <div className="welcome-laptop"><MonitorOff size={15} /> Your computer does not need to stay on</div>
@@ -573,6 +589,54 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
       </section>
     </div>
   )
+}
+
+function GuestWorkspacePage({ workspace, onWorkspace, onBack }: { workspace: GuestWorkspaceState | null; onWorkspace: (workspace: GuestWorkspaceState) => void; onBack: () => void }) {
+  const [name, setName] = useState(workspace?.name ?? '')
+  const [file, setFile] = useState<File | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const create = async () => {
+    if (saving || !name.trim() || !file) return
+    setSaving(true); setError(null); setMessage(null)
+    try {
+      let current = workspace
+      if (!current) {
+        const created = await fetch('/api/guest-workspace', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+        const createdResult = await created.json() as { workspace?: GuestWorkspaceState; error?: string }
+        if (!created.ok || !createdResult.workspace) throw new Error(createdResult.error || 'Could not create your workspace.')
+        current = createdResult.workspace
+        onWorkspace(current)
+      }
+      const encoded = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1] || ''); reader.onerror = () => reject(new Error('Could not read that ZIP.')); reader.readAsDataURL(file) })
+      const uploaded = await fetch('/api/guest-upload', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: file.name, data: encoded }) })
+      const result = await uploaded.json() as { workspace?: GuestWorkspaceState; runner?: string; error?: string }
+      if (!uploaded.ok || !result.workspace) throw new Error(result.error || 'Could not store that project.')
+      onWorkspace(result.workspace)
+      setMessage(result.runner === 'available' ? 'Project stored. Your hosted runner is ready.' : 'Project stored privately. Hosted runner provisioning is the next step.')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not store that project.')
+    } finally { setSaving(false) }
+  }
+  return <div className="page setup-page">
+    <section className="setup-card">
+      <button className="back-link" onClick={onBack}><ArrowLeft size={16} /> Back</button>
+      <div className="setup-progress" aria-label="GitHub-free workspace"><span className="is-active"><b>1</b><small>Upload</small></span><i /><span><b>2</b><small>Run</small></span></div>
+      <span className="eyebrow">Private workspace</span>
+      <h1>Bring your project.</h1>
+      <p>No GitHub account needed. Zip your project folder, upload it once, and Nautilus will keep a private cloud copy ready for phone-first work.</p>
+      <label className="setup-label" htmlFor="guest-name">Workspace name</label>
+      <input id="guest-name" className="setup-key" value={name} onChange={(event) => setName(event.target.value)} placeholder="My app" disabled={saving || Boolean(workspace)} />
+      <label className="setup-label" htmlFor="guest-project">Project ZIP</label>
+      <input id="guest-project" className="setup-key setup-file" type="file" accept=".zip,application/zip" onChange={(event) => setFile(event.target.files?.[0] ?? null)} disabled={saving} />
+      <p className="setup-key-help">ZIP uploads are limited to 4 MB in this first hosted-workspace preview.</p>
+      {error && <div className="setup-error"><AlertCircle size={16} />{error}</div>}
+      {message && <div className="setup-success"><CheckCircle2 size={16} />{message}</div>}
+      <button className="primary-button setup-submit" onClick={() => void create()} disabled={saving || !name.trim() || !file}>{saving ? 'Uploading securely…' : workspace?.uploadPath ? 'Replace project ZIP' : 'Create private workspace'} <ArrowRight size={17} /></button>
+      <div className="setup-provider-note"><LockKeyhole size={17} /><span><strong>Private by default</strong><small>Your ZIP is stored under a random workspace ID and is never published. GitHub can be connected later.</small></span></div>
+    </section>
+  </div>
 }
 
 function CloudSetupPage({ onConnected, onSignOut }: { onConnected: (workspace: { owner: string; repo: string }) => void; onSignOut: () => Promise<void> }) {
