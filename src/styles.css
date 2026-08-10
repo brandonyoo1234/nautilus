@@ -435,15 +435,11 @@ a:focus-visible {
 .setup-progress i.is-done { background: var(--seafoam); opacity: .6; }
 
 .setup-card h1 { margin: 12px 0 10px; font-size: clamp(34px, 5vw, 52px); letter-spacing: -.06em; }
-.back-link { display: inline-flex; gap: 6px; align-items: center; border: 0; padding: 0; color: var(--muted); background: transparent; font: 11px var(--mono); cursor: pointer; }
-.back-link:hover { color: var(--seafoam); }
 .setup-card > p { max-width: 510px; color: var(--muted); line-height: 1.7; }
 .setup-label { display: block; margin-top: 28px; color: var(--muted-2); font: 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
 .setup-card select { width: 100%; min-height: 48px; margin-top: 9px; border: 1px solid var(--line-strong); border-radius: 12px; color: var(--text); background: rgba(2, 12, 16, .74); padding: 0 13px; }
 .setup-key { width: 100%; min-height: 48px; margin-top: 9px; border: 1px solid var(--line-strong); border-radius: 12px; color: var(--text); background: rgba(2, 12, 16, .74); padding: 0 13px; }
 .setup-key:focus, .setup-card select:focus { border-color: var(--seafoam); outline: 3px solid rgba(140, 225, 209, .12); }
-.setup-file { padding: 11px 13px; font-size: 12px; }
-.setup-file::file-selector-button { margin-right: 10px; border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 10px; color: var(--text); background: rgba(255, 255, 255, .06); font: 11px var(--mono); cursor: pointer; }
 .setup-key-help { display: flex; gap: 8px; align-items: center; margin: 9px 0 0; color: var(--muted-2) !important; font-size: 11px !important; line-height: 1.4 !important; }
 .setup-key-help a { color: var(--seafoam); text-decoration: none; }
 .setup-key-help a:hover { text-decoration: underline; }

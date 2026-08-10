@@ -5,12 +5,10 @@ import { ApiError, type GitHubContext } from './_shared.js'
 const SESSION_COOKIE = 'nautilus_session'
 const STATE_COOKIE = 'nautilus_oauth_state'
 const WORKSPACE_COOKIE = 'nautilus_workspace'
-const GUEST_WORKSPACE_COOKIE = 'nautilus_guest_workspace'
 const MAX_AGE = 60 * 60 * 24 * 30
 
 type GitHubSession = { accessToken: string; login: string; userId: number; createdAt: number }
 export type WorkspaceSelection = { owner: string; repo: string; selectedAt: number }
-export type GuestWorkspace = { id: string; name: string; createdAt: number; uploadPath?: string }
 
 function secret() {
   const value = process.env.NAUTILUS_SESSION_SECRET
@@ -139,25 +137,4 @@ export function getCloudContext(request: ApiRequest): GitHubContext | null {
 
 export function setWorkspace(response: ApiResponse, workspace: WorkspaceSelection) {
   response.setHeader('Set-Cookie', secureCookie(WORKSPACE_COOKIE, seal(JSON.stringify(workspace)), MAX_AGE))
-}
-
-export function getGuestWorkspace(request: ApiRequest) {
-  const cookie = parseCookies(request)[GUEST_WORKSPACE_COOKIE]
-  if (!cookie) return null
-  try {
-    const workspace = JSON.parse(open(cookie)) as GuestWorkspace
-    return workspace.id && workspace.name ? workspace : null
-  } catch {
-    return null
-  }
-}
-
-export function createGuestWorkspace(response: ApiResponse, name: string) {
-  const workspace: GuestWorkspace = { id: randomBytes(18).toString('hex'), name, createdAt: Date.now() }
-  response.setHeader('Set-Cookie', secureCookie(GUEST_WORKSPACE_COOKIE, seal(JSON.stringify(workspace)), MAX_AGE))
-  return workspace
-}
-
-export function setGuestWorkspace(response: ApiResponse, workspace: GuestWorkspace) {
-  response.setHeader('Set-Cookie', secureCookie(GUEST_WORKSPACE_COOKIE, seal(JSON.stringify(workspace)), MAX_AGE))
 }
