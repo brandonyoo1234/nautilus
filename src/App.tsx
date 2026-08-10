@@ -641,7 +641,9 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
       const response = await fetch('/api/providers', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ provider, credentialType, apiKey, ...(provider === 'openai-compatible' ? { baseUrl, model: customModel } : {}) }) })
       const result = await response.json() as { error?: string }
       if (!response.ok) throw new Error(result.error || 'Could not connect that provider.')
-      setApiKey(''); setMessage('Provider connected. The key is stored in the repository’s encrypted Actions secrets.'); await refresh()
+      setApiKey(''); await refresh()
+      const installed = await install()
+      if (installed) { setMessage('You’re ready. Opening your prompt space…'); onReady(provider) }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not connect that provider.')
     } finally { setSaving(false) }
@@ -652,7 +654,6 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
     catch (error) { setMessage(error instanceof Error ? error.message : 'Could not install the workflows.'); return false }
     finally { setInstalling(false) }
   }
-  const start = async () => { if (installing || !selected?.configured) return; if (await install()) onReady(provider) }
   return <div className="page setup-page">
     <section className="setup-card">
       <div className="setup-progress" aria-label="Setup step 2 of 2"><span className="is-done"><b>✓</b><small>Project</small></span><i className="is-done" /><span className="is-active"><b>2</b><small>Agent</small></span></div>
@@ -674,7 +675,7 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
       {selected?.note && <p className="setup-hint">{selected.note}</p>}
       {message && <div className="setup-success"><CheckCircle2 size={16} />{message}</div>}
       <button className="primary-button setup-submit" onClick={save} disabled={!apiKey.trim() || (provider === 'openai-compatible' && (!baseUrl.trim() || !customModel.trim())) || saving || !selected?.available}>{saving ? 'Saving securely…' : selected?.configured ? 'Replace provider connection' : 'Connect agent'} <ArrowRight size={17} /></button>
-      {selected?.configured && <button className="primary-button setup-submit" onClick={() => void start()} disabled={installing}>Start prompting <ArrowRight size={17} /></button>}
+      {selected?.configured && <button className="primary-button setup-submit" onClick={() => onReady(provider)} disabled={installing}>Start prompting <ArrowRight size={17} /></button>}
       {selected?.configured && <button className="ghost-button setup-submit" onClick={() => void install()} disabled={installing}>{installing ? 'Installing workflows…' : 'Install Nautilus workflows'}</button>}
       <div className="setup-provider-note"><LockKeyhole size={17} /><span><strong>Stored in encrypted repository secrets</strong><small>Nautilus never puts your key in the browser, prompt, patch, or logs.</small></span></div>
       <button className="text-button" onClick={() => void onSignOut()}>Sign out</button>
