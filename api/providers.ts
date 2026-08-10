@@ -59,7 +59,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
             configured: names.has('ANTHROPIC_API_KEY'),
             available: true,
             accountAvailable: false,
-            accountNote: 'Claude Pro/Max login is for Claude’s own apps and CLI. Use an Anthropic API key for a cloud worker.',
+            accountNote: 'Claude Pro/Max login works inside Claude’s own apps and Claude Code. Anthropic does not currently publish a third-party cloud OAuth flow for Nautilus, so use an Anthropic API key for powered-off Mac jobs.',
             note: 'Runs Claude Code in a separate, review-first GitHub Actions job.',
           },
           {
