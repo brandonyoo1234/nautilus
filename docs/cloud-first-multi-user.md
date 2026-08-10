@@ -43,7 +43,7 @@ The existing Actions workflows are still the execution engine in this alpha. The
 ## Recommended setup defaults
 
 - GitHub OAuth as the only sign-in method initially.
-- GitHub repository connection first; add browser folder upload second.
+- GitHub repository connection remains available; the GitHub-free hosted-workspace upload path is now available as an early storage slice while the isolated runner is added.
 - OpenAI Codex, Claude Code, and OpenAI-compatible Responses API connections are supported. Add provider-sanctioned account OAuth adapters only when their terms and token flow support cloud execution.
 - Review-first, draft output only, no direct default-branch writes.
 - One workspace per connected project and a clear “Disconnect” action.
