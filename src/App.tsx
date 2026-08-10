@@ -284,7 +284,7 @@ function App() {
   }, [])
 
   useEffect(() => {
-    fetch('/api/guest-workspace', { headers: { Accept: 'application/json' } })
+    fetch('/api/guest?action=workspace', { headers: { Accept: 'application/json' } })
       .then((response) => response.ok ? response.json() as Promise<{ workspace?: GuestWorkspaceState }> : Promise.reject(new Error('guest workspace unavailable')))
       .then((result) => { if (result.workspace) setGuestWorkspace(result.workspace) })
       .catch(() => undefined)
@@ -603,14 +603,14 @@ function GuestWorkspacePage({ workspace, onWorkspace, onBack }: { workspace: Gue
     try {
       let current = workspace
       if (!current) {
-        const created = await fetch('/api/guest-workspace', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
+        const created = await fetch('/api/guest?action=workspace', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) })
         const createdResult = await created.json() as { workspace?: GuestWorkspaceState; error?: string }
         if (!created.ok || !createdResult.workspace) throw new Error(createdResult.error || 'Could not create your workspace.')
         current = createdResult.workspace
         onWorkspace(current)
       }
       const encoded = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1] || ''); reader.onerror = () => reject(new Error('Could not read that ZIP.')); reader.readAsDataURL(file) })
-      const uploaded = await fetch('/api/guest-upload', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: file.name, data: encoded }) })
+      const uploaded = await fetch('/api/guest?action=upload', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ filename: file.name, data: encoded }) })
       const result = await uploaded.json() as { workspace?: GuestWorkspaceState; runner?: string; error?: string }
       if (!uploaded.ok || !result.workspace) throw new Error(result.error || 'Could not store that project.')
       onWorkspace(result.workspace)
