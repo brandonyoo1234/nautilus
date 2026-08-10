@@ -31,7 +31,6 @@ Once configured, **Connect a workspace** signs a person in with GitHub, lists th
 
 - The React PWA and protected Vercel API are implemented.
 - The cloud worker is split into pinned GitHub Actions workflows and can run Codex, Claude Code, or any provider exposing an OpenAI-compatible Responses API with the selected user's repository secret. Paid ChatGPT/Codex or Claude subscriptions are not automatically portable API credentials; Nautilus does not request passwords, browser cookies, or session tokens.
-- GitHub-free hosted workspaces now have a private ZIP upload foundation using an HttpOnly workspace cookie and private Blob storage. The isolated runner/queue is intentionally gated until `NAUTILUS_RUNNER_URL` is configured.
 - The generation worker has read-only repository access and cannot push.
 - Review output is frozen into a three-day, SHA-256-verified patch artifact.
 - Accepting dispatches a separate publication worker with no model key.
