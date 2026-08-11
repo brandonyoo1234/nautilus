@@ -437,8 +437,8 @@ function App() {
   const confirmRollback = async (task: LiveTask) => {
     if (mode !== 'live' || task.execution !== 'companion' || !accessToken || !window.confirm('Roll back the last approved companion change?')) return
     try {
-      const result = await apiRequest<{ task: LiveTask }>('/api/rollback', accessToken, { method: 'POST', body: JSON.stringify({ id: task.id }) })
-      setLiveTasks((current) => upsertTask(current, result.task))
+      const result = await apiRequest<{ record: LiveTask }>('/api/companion', accessToken, { method: 'POST', body: JSON.stringify({ type: 'rollback', id: task.id }) })
+      setLiveTasks((current) => upsertTask(current, result.record))
       setToast('Rollback sent to your companion.')
     } catch { setToast('Nautilus could not start the rollback.') }
   }

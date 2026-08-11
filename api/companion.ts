@@ -81,6 +81,13 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       await writeRepositoryFile(githubContext, recordPath, updated, `nautilus: finish companion task ${id}`)
       return sendJson(response, 200, { record: updated })
     }
+    if (type === 'rollback') {
+      if (record.status !== 'accepted') throw new ApiError(409, 'Only an accepted companion task can be rolled back.')
+      await writeRepositoryFile(githubContext, companionPaths.command(id), { id, action: 'rollback', createdAt: now }, `nautilus: request companion rollback ${id}`)
+      const updated: CompanionRecord = { ...record, status: 'working', updatedAt: now }
+      await writeRepositoryFile(githubContext, recordPath, updated, `nautilus: start companion rollback ${id}`)
+      return sendJson(response, 202, { record: updated })
+    }
     if (type === 'command-complete') {
       await deleteRepositoryFile(githubContext, companionPaths.command(id), `nautilus: complete companion command ${id}`)
       const action = body.action === 'rollback' ? 'rollback' : 'push'
