@@ -41,6 +41,10 @@ nautilus/<task-id> + draft pull request
 
 Once a workflow is dispatched, execution is entirely in GitHub's cloud. The Mac can be asleep, closed, or powered off. Only committed and pushed GitHub content is available; local-only or uncommitted work is not.
 
+## Local Claude subscription companion
+
+The owner alpha also supports an opt-in desktop companion. Install Claude Code and sign in on the Mac, clone the connected repository, then run `companion/nautilus-companion.mjs` with the deployment URL, pairing token, and repository path. The companion polls a queue stored in the connected repository, runs Claude Code locally, and reports completion. It never uploads Claude cookies, passwords, or undocumented session tokens. The Mac must remain awake for these tasks; the cloud/API-key path is the powered-off option. Accepting a companion result sends an explicit push command back to the companion.
+
 ## Implemented files
 
 The live alpha is split across these files:

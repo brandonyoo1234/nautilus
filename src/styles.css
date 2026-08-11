@@ -929,6 +929,40 @@ a:focus-visible {
   border-top: 1px solid var(--line);
 }
 
+.execution-choice {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.execution-choice button {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-height: 56px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.018);
+  padding: 11px 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.execution-choice button:hover:not(:disabled),
+.execution-choice button.selected {
+  border-color: rgba(102, 232, 198, 0.42);
+  color: var(--text);
+  background: rgba(102, 232, 198, 0.07);
+}
+
+.execution-choice button:disabled { cursor: not-allowed; opacity: 0.45; }
+.execution-choice svg { flex: 0 0 auto; margin-top: 1px; color: var(--seafoam); }
+.execution-choice span { display: grid; gap: 3px; }
+.execution-choice strong { color: inherit; font-size: 11px; font-weight: 680; }
+.execution-choice small { color: var(--muted-2); font-size: 9px; line-height: 1.35; }
+
 .ask-footer p {
   margin: 0;
   color: var(--muted-2);

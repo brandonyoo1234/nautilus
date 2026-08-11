@@ -140,7 +140,7 @@ export function getProject(context?: GitHubContext) {
   }
 }
 
-function githubHeaders(token: string, extra?: HeadersInit) {
+export function githubHeaders(token: string, extra?: HeadersInit) {
   return {
     Accept: 'application/vnd.github+json',
     Authorization: `Bearer ${token}`,
@@ -150,7 +150,7 @@ function githubHeaders(token: string, extra?: HeadersInit) {
   }
 }
 
-async function github<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
+export async function github<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`https://api.github.com${path}`, {
     ...init,
     headers: githubHeaders(token, init.headers),
@@ -165,6 +165,77 @@ async function github<T>(token: string, path: string, init: RequestInit = {}): P
   }
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
+}
+
+export type CompanionRecord = LiveTask & {
+  execution: 'companion'
+  instructions: string
+  success?: string
+  avoid?: string
+  localBranch?: string
+}
+
+const COMPANION_ROOT = '.nautilus/companion'
+
+function encodePath(path: string) {
+  return path.split('/').map((part) => encodeURIComponent(part)).join('/')
+}
+
+export async function repositoryDefaultBranch(context: GitHubContext) {
+  const { owner, repo } = getProject(context)
+  return (await github<{ default_branch: string }>(context.token, `/repos/${owner}/${repo}`)).default_branch
+}
+
+export async function writeRepositoryFile(context: GitHubContext, path: string, value: unknown, message: string, branch?: string) {
+  const { owner, repo } = getProject(context)
+  const content = Buffer.from(JSON.stringify(value, null, 2)).toString('base64')
+  const ref = branch || await repositoryDefaultBranch(context)
+  const existingResponse = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`, { headers: githubHeaders(context.token) })
+  if (!existingResponse.ok && existingResponse.status !== 404) throw new ApiError(502, 'GitHub could not update the companion queue.')
+  const existing = existingResponse.status === 404 ? null : await existingResponse.json() as { sha?: string }
+  const sha = existing?.sha
+  return github<{ content?: { sha?: string } }>(context.token, `/repos/${owner}/${repo}/contents/${encodePath(path)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, content, branch: ref, ...(sha ? { sha } : {}) }),
+  })
+}
+
+export async function readRepositoryFile<T>(context: GitHubContext, path: string, branch?: string): Promise<T | null> {
+  const { owner, repo } = getProject(context)
+  const ref = branch || await repositoryDefaultBranch(context)
+  const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`, { headers: githubHeaders(context.token) })
+  if (response.status === 404) return null
+  if (!response.ok) throw new ApiError(502, 'GitHub could not read the companion queue.')
+  const file = await response.json() as { content?: string; encoding?: string }
+  if (!file.content || file.encoding !== 'base64') throw new ApiError(502, 'The companion queue file is invalid.')
+  return JSON.parse(Buffer.from(file.content.replace(/\n/g, ''), 'base64').toString('utf8')) as T
+}
+
+export async function listRepositoryFiles(context: GitHubContext, path: string, branch?: string) {
+  const { owner, repo } = getProject(context)
+  const ref = branch || await repositoryDefaultBranch(context)
+  const response = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`, { headers: githubHeaders(context.token) })
+  if (response.status === 404) return [] as Array<{ name: string; path: string; type: string }>
+  if (!response.ok) throw new ApiError(502, 'GitHub could not list the companion queue.')
+  return await response.json() as Array<{ name: string; path: string; type: string }>
+}
+
+export async function deleteRepositoryFile(context: GitHubContext, path: string, message: string, branch?: string) {
+  const { owner, repo } = getProject(context)
+  const ref = branch || await repositoryDefaultBranch(context)
+  const current = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodePath(path)}?ref=${encodeURIComponent(ref)}`, { headers: githubHeaders(context.token) })
+  if (current.status === 404) return
+  if (!current.ok) throw new ApiError(502, 'GitHub could not update the companion queue.')
+  const file = await current.json() as { sha?: string }
+  if (!file.sha) throw new ApiError(502, 'The companion queue file is invalid.')
+  await github(context.token, `/repos/${owner}/${repo}/contents/${encodePath(path)}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, sha: file.sha, branch: ref }) })
+}
+
+export const companionPaths = {
+  inbox: (id: string) => `${COMPANION_ROOT}/inbox/${id}.json`,
+  record: (id: string) => `${COMPANION_ROOT}/records/${id}.json`,
+  command: (id: string) => `${COMPANION_ROOT}/commands/${id}.json`,
 }
 
 function parseRunTitle(displayTitle: string, prefix: string) {
@@ -243,7 +314,7 @@ async function runSets(context: GitHubContext) {
 
 export async function listTasks(context: GitHubContext) {
   const { generates, publishById } = await runSets(context)
-  return Promise.all(generates.map(async (generate) => {
+  const cloudTasks = await Promise.all(generates.map(async (generate) => {
     const parsed = parseRunTitle(generate.display_title, GENERATE_PREFIX)!
     const publish = publishById.get(parsed.id)
     const pull = publish?.status === 'completed' && publish.conclusion === 'success'
@@ -251,6 +322,13 @@ export async function listTasks(context: GitHubContext) {
       : undefined
     return toTask(context, generate, publish, pull)
   }))
+  const companionFiles = await listRepositoryFiles(context, `${COMPANION_ROOT}/records`)
+  const companionTasks: CompanionRecord[] = []
+  for (const file of companionFiles.filter((item) => item.type === 'file' && item.name.endsWith('.json')).slice(0, 30)) {
+    const record = await readRepositoryFile<CompanionRecord>(context, file.path)
+    if (record) companionTasks.push(record)
+  }
+  return [...cloudTasks, ...companionTasks].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
 }
 
 async function findRunsForTask(context: GitHubContext, taskId: string) {
@@ -337,6 +415,8 @@ function patchFiles(patch: string) {
 }
 
 export async function getTask(context: GitHubContext, taskId: string, includeDetails = true) {
+  const companion = await readRepositoryFile<CompanionRecord>(context, companionPaths.record(taskId))
+  if (companion) return companion
   const { generate, publish } = await findRunsForTask(context, taskId)
   const pull = publish?.status === 'completed' && publish.conclusion === 'success'
     ? await findPullRequest(context, taskId)
@@ -366,6 +446,7 @@ export async function createTask(context: GitHubContext, input: unknown) {
   const rawInstructions = typeof body.instructions === 'string' ? body.instructions : ''
   const rawSuccess = typeof body.success === 'string' ? body.success : ''
   const rawAvoid = typeof body.avoid === 'string' ? body.avoid : ''
+  const execution = body.execution === 'companion' ? 'companion' : 'cloud'
   const provider = body.provider === 'anthropic-claude' ? 'anthropic-claude' : body.provider === 'openai-compatible' ? 'openai-compatible' : 'openai-codex'
 
   const title = rawTitle.replace(/[\r\n:]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80)
@@ -376,6 +457,25 @@ export async function createTask(context: GitHubContext, input: unknown) {
 
   const id = randomBytes(6).toString('hex')
   const { owner, repo, generateWorkflow, project } = getProject(context)
+  if (execution === 'companion') {
+    const now = new Date().toISOString()
+    const record: CompanionRecord = {
+      id,
+      title,
+      status: 'queued',
+      project,
+      createdAt: now,
+      updatedAt: now,
+      execution,
+      instructions,
+      ...(success ? { success } : {}),
+      ...(avoid ? { avoid } : {}),
+      technical: { branch: `nautilus/${id}` },
+    }
+    await writeRepositoryFile(context, companionPaths.record(id), record, `nautilus: queue companion task ${id}`)
+    await writeRepositoryFile(context, companionPaths.inbox(id), { id, title, instructions, success, avoid, provider, createdAt: now }, `nautilus: deliver companion task ${id}`)
+    return record
+  }
   const repository = await github<{ default_branch: string }>(context.token, `/repos/${owner}/${repo}`)
   const commit = await github<{ sha: string }>(context.token, `/repos/${owner}/${repo}/commits/${encodeURIComponent(repository.default_branch)}`)
   const task = [
@@ -413,6 +513,15 @@ export async function createTask(context: GitHubContext, input: unknown) {
 }
 
 export async function acceptTask(context: GitHubContext, taskId: string) {
+  const companion = await readRepositoryFile<CompanionRecord>(context, companionPaths.record(taskId))
+  if (companion) {
+    if (companion.status !== 'ready') throw new ApiError(409, 'That companion update is not ready yet.')
+    const now = new Date().toISOString()
+    await writeRepositoryFile(context, companionPaths.command(taskId), { id: taskId, action: 'push', createdAt: now }, `nautilus: request companion push ${taskId}`)
+    const updated: CompanionRecord = { ...companion, status: 'working', updatedAt: now }
+    await writeRepositoryFile(context, companionPaths.record(taskId), updated, `nautilus: approve companion task ${taskId}`)
+    return updated
+  }
   const { generate, publish } = await findRunsForTask(context, taskId)
   if (publish && (publish.status !== 'completed' || publish.conclusion === 'success')) return getTask(context, taskId)
   if (generate.status !== 'completed' || generate.conclusion !== 'success') {

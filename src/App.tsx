@@ -21,6 +21,7 @@ import {
   LockKeyhole,
   MessageSquare,
   MonitorOff,
+  MonitorUp,
   RefreshCw,
   Search,
   Send,
@@ -56,6 +57,7 @@ type LiveTask = {
   project: string
   createdAt: string
   updatedAt: string
+  execution?: 'cloud' | 'companion'
   summary?: string | string[]
   url?: string
   files?: LiveFile[]
@@ -374,7 +376,7 @@ function App() {
     setToast('This device is no longer paired.')
   }
 
-  const startTask = async (instructions: string, success?: string, avoid?: string) => {
+  const startTask = async (instructions: string, success?: string, avoid?: string, execution: 'cloud' | 'companion' = 'cloud') => {
     const title = makeTaskTitle(instructions)
     if (mode === 'demo') {
       const task: LiveTask = {
@@ -395,11 +397,12 @@ function App() {
       setPairOpen(true)
       return
     }
-    const body = { title, instructions, ...(success ? { success } : {}), ...(avoid ? { avoid } : {}), ...(cloudReady ? { provider: cloudProvider } : {}) }
+    if (execution === 'companion' && !accessToken) throw new Error('Pair this device with the owner companion link first.')
+    const body = { title, instructions, execution, ...(success ? { success } : {}), ...(avoid ? { avoid } : {}), ...(cloudReady ? { provider: cloudProvider } : {}) }
     const result = await apiRequest<{ task: LiveTask }>('/api/tasks', accessToken, { method: 'POST', body: JSON.stringify(body) })
     setLiveTasks((current) => upsertTask(current, result.task))
     openTask(result.task.id)
-    setToast('Task started. You can close this device and come back later.')
+    setToast(execution === 'companion' ? 'Sent to your connected computer. Keep it awake while Claude works.' : 'Task started. You can close this device and come back later.')
   }
 
   const confirmAccept = async (task: LiveTask) => {
@@ -472,6 +475,7 @@ function App() {
               tasks={tasks}
               loading={tasksLoading}
               error={tasksError}
+              companionAvailable={Boolean(accessToken)}
               onStart={startTask}
               onOpenTask={openTask}
               onViewTasks={() => navigate('tasks')}
@@ -697,7 +701,7 @@ function JourneyStrip({ connected, activeStatus }: { connected: boolean; activeS
   )
 }
 
-function WorkspaceHome({ mode, project, tasks, loading, error, onStart, onOpenTask, onViewTasks, onLeaveDemo }: { mode: ProductMode; project: string; tasks: LiveTask[]; loading: boolean; error: string | null; onStart: (instructions: string, success?: string, avoid?: string) => Promise<void>; onOpenTask: (id: string) => void; onViewTasks: () => void; onLeaveDemo: () => void }) {
+function WorkspaceHome({ mode, project, tasks, loading, error, companionAvailable, onStart, onOpenTask, onViewTasks, onLeaveDemo }: { mode: ProductMode; project: string; tasks: LiveTask[]; loading: boolean; error: string | null; companionAvailable: boolean; onStart: (instructions: string, success?: string, avoid?: string, execution?: 'cloud' | 'companion') => Promise<void>; onOpenTask: (id: string) => void; onViewTasks: () => void; onLeaveDemo: () => void }) {
   const ready = tasks.filter((task) => task.status === 'ready')
   const active = tasks.find((task) => task.status === 'working' || task.status === 'queued')
   const latestStatus = ready[0]?.status ?? active?.status ?? tasks[0]?.status
@@ -715,7 +719,7 @@ function WorkspaceHome({ mode, project, tasks, loading, error, onStart, onOpenTa
       </section>
       <JourneyStrip connected activeStatus={latestStatus} />
       {error && <InlineNotice tone="warning" icon={<RefreshCw size={17} />}>{error}</InlineNotice>}
-      <AskCard mode={mode} onStart={onStart} />
+      <AskCard mode={mode} companionAvailable={companionAvailable} onStart={onStart} />
       <section className="home-grid">
         <div className="home-panel attention-panel">
           <div className="section-heading"><div><span className="eyebrow">Your attention</span><h2>{ready.length ? `${ready.length} update${ready.length === 1 ? '' : 's'} ready` : active ? 'Nautilus is working' : 'You are all caught up'}</h2></div>{(ready.length > 0 || active) && <button onClick={onViewTasks}>View all <ArrowRight size={15} /></button>}</div>
@@ -734,11 +738,12 @@ function DemoBanner({ onLeave }: { onLeave: () => void }) {
   return <div className="demo-banner"><Sparkles size={17} /><span><strong>Demo mode</strong> — everything here is sample data. Nothing is connected or sent anywhere.</span><button onClick={onLeave}>Pair instead</button></div>
 }
 
-function AskCard({ mode, onStart }: { mode: ProductMode; onStart: (instructions: string, success?: string, avoid?: string) => Promise<void> }) {
+function AskCard({ mode, companionAvailable, onStart }: { mode: ProductMode; companionAvailable: boolean; onStart: (instructions: string, success?: string, avoid?: string, execution?: 'cloud' | 'companion') => Promise<void> }) {
   const [instructions, setInstructions] = useState('')
   const [success, setSuccess] = useState('')
   const [avoid, setAvoid] = useState('')
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [execution, setExecution] = useState<'cloud' | 'companion'>('cloud')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const submit = async () => {
@@ -746,7 +751,7 @@ function AskCard({ mode, onStart }: { mode: ProductMode; onStart: (instructions:
     setSubmitting(true)
     setError(null)
     try {
-      await onStart(instructions.trim(), success.trim() || undefined, avoid.trim() || undefined)
+      await onStart(instructions.trim(), success.trim() || undefined, avoid.trim() || undefined, execution)
       setInstructions('')
       setSuccess('')
       setAvoid('')
@@ -769,7 +774,8 @@ function AskCard({ mode, onStart }: { mode: ProductMode; onStart: (instructions:
         <label><span>Anything to avoid? <small>Optional</small></span><textarea value={avoid} onChange={(event) => setAvoid(event.target.value)} placeholder="Do not change the desktop layout." /></label>
       </div>}
       {error && <p className="form-error"><AlertCircle size={15} /> {error}</p>}
-      <div className="ask-footer"><p>{mode === 'demo' ? 'This starts a sample task in your browser.' : 'Nautilus works in a separate online copy of your project.'}</p><button className="primary-button start-task" disabled={!instructions.trim() || submitting} onClick={() => void submit()}>{submitting ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />} Start task</button></div>
+      {mode === 'live' && <div className="execution-choice" role="group" aria-label="Where should Nautilus run?"><button type="button" className={execution === 'cloud' ? 'selected' : ''} onClick={() => setExecution('cloud')}><Cloud size={15} /><span><strong>Cloud runner</strong><small>Works while your Mac is off</small></span></button><button type="button" className={execution === 'companion' ? 'selected' : ''} onClick={() => setExecution('companion')} disabled={!companionAvailable}><MonitorUp size={15} /><span><strong>My computer</strong><small>Uses your local Claude login</small></span></button></div>}
+      <div className="ask-footer"><p>{mode === 'demo' ? 'This starts a sample task in your browser.' : execution === 'companion' ? 'Your paired companion runs Claude Code locally. Keep the computer awake.' : 'Nautilus works in a separate online copy of your project.'}</p><button className="primary-button start-task" disabled={!instructions.trim() || submitting} onClick={() => void submit()}>{submitting ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />} Start task</button></div>
     </section>
   )
 }

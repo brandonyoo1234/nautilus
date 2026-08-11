@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import process from 'node:process'
+
+const appUrl = (process.env.NAUTILUS_URL || '').replace(/\/$/, '')
+const pairingToken = process.env.NAUTILUS_PAIRING_TOKEN || ''
+const repoRoot = process.env.NAUTILUS_ROOT || process.cwd()
+const intervalMs = Number(process.env.NAUTILUS_POLL_MS || 5000)
+const claudeCommand = process.env.NAUTILUS_CLAUDE_COMMAND || 'claude'
+
+if (!appUrl || !pairingToken) {
+  console.error('Set NAUTILUS_URL and NAUTILUS_PAIRING_TOKEN before starting the companion.')
+  process.exit(1)
+}
+if (!existsSync(repoRoot)) {
+  console.error(`The Nautilus project folder does not exist: ${repoRoot}`)
+  process.exit(1)
+}
+
+const headers = { Authorization: `Bearer ${pairingToken}`, Accept: 'application/json', 'Content-Type': 'application/json' }
+let busy = false
+
+async function api(method = 'GET', body) {
+  const response = await fetch(`${appUrl}/api/companion`, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) })
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(payload.error || `Nautilus returned ${response.status}`)
+  return payload
+}
+
+function run(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd: repoRoot, env: process.env, stdio: ['ignore', 'pipe', 'pipe'], ...options })
+    let output = ''
+    child.stdout.on('data', (chunk) => { output += chunk.toString() })
+    child.stderr.on('data', (chunk) => { output += chunk.toString() })
+    child.on('error', reject)
+    child.on('close', (code) => resolve({ code: code ?? 1, output: output.slice(-12000) }))
+  })
+}
+
+async function work(task) {
+  await api('POST', { type: 'claim', id: task.id })
+  console.log(`Working on ${task.title}`)
+  const prompt = [
+    `You are working in the Nautilus project folder. Complete this request directly in the files:`,
+    task.instructions,
+    task.success ? `Success criteria:\n${task.success}` : '',
+    task.avoid ? `Avoid:\n${task.avoid}` : '',
+    'Make the changes, run the most relevant checks, and summarize exactly what changed. Do not commit or push; Nautilus will handle approval.',
+  ].filter(Boolean).join('\n\n')
+  const result = await run(claudeCommand, ['-p', prompt, '--permission-mode', 'acceptEdits'])
+  const diff = await run('git', ['diff', '--stat'])
+  const status = result.code === 0 ? 'ready' : 'failed'
+  await api('POST', { type: 'result', id: task.id, status, summary: `${result.output}\n\n${diff.output}`.trim() })
+  console.log(status === 'ready' ? `Ready for review: ${task.title}` : `Claude Code failed: ${task.title}`)
+}
+
+async function push(command) {
+  const status = await run('git', ['status', '--short'])
+  if (!status.output.trim()) {
+    await api('POST', { type: 'command-complete', id: command.id })
+    return
+  }
+  const record = await api('GET')
+  const task = record.records?.find((item) => item.id === command.id)
+  const title = task?.title || command.id
+  const add = await run('git', ['add', '-A'])
+  if (add.code !== 0) throw new Error(add.output)
+  const commit = await run('git', ['commit', '-m', `nautilus: ${title}`])
+  if (commit.code !== 0) throw new Error(commit.output)
+  const pushed = await run('git', ['push'])
+  if (pushed.code !== 0) throw new Error(pushed.output)
+  await api('POST', { type: 'command-complete', id: command.id })
+  console.log(`Pushed approved changes for ${title}`)
+}
+
+async function tick() {
+  if (busy) return
+  busy = true
+  try {
+    const payload = await api()
+    const task = payload.tasks?.[0]
+    if (task) await work(task)
+    const command = payload.commands?.[0]
+    if (command?.action === 'push') await push(command)
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error)
+  } finally {
+    busy = false
+  }
+}
+
+console.log(`Nautilus companion watching ${repoRoot}`)
+await tick()
+setInterval(() => void tick(), intervalMs)

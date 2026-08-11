@@ -85,7 +85,7 @@ The URL fragment is saved locally and removed from the visible URL before the ap
 
 ## Important boundary
 
-The powered-off Mac is not remotely controlled. GitHub and GitHub Actions are the always-on computer. Nautilus can only see committed and pushed code; unsaved files, local databases, and unpushed changes remain unavailable until synced.
+The cloud runner works while the Mac is asleep or powered off, but it only sees committed and pushed code. For a Claude Pro/Max subscription, run the optional [desktop companion](companion/README.md): it uses the Claude Code login already authorized on that Mac, receives prompts from the phone, and reports results back. The Mac must stay awake for companion tasks.
 
 See [the live alpha guide](docs/live-alpha.md) for setup, API contracts, artifact verification, security boundaries, testing, and the planned GitHub App migration. See [the broader architecture](docs/architecture.md) for the production direction.
 For the deployed GitHub sign-in setup, follow [github-oauth-setup.md](docs/github-oauth-setup.md).
