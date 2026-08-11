@@ -91,7 +91,7 @@ function customArgs(prompt) {
 
 async function push(command) {
   const status = await run('git', ['status', '--short'])
-  if (!status.output.trim()) {
+  if (command.action !== 'rollback' && !status.output.trim()) {
     await api('POST', { type: 'command-complete', id: command.id })
     return
   }
@@ -101,13 +101,22 @@ async function push(command) {
   const branch = task?.localBranch || `nautilus/${command.id}`
   const switched = await run('git', ['switch', branch])
   if (switched.code !== 0) throw new Error(switched.output)
+  if (command.action === 'rollback') {
+    const reverted = await run('git', ['revert', '--no-edit', 'HEAD'])
+    if (reverted.code !== 0) throw new Error(reverted.output)
+    const pushedRollback = await run('git', ['push', '--set-upstream', 'origin', branch])
+    if (pushedRollback.code !== 0) throw new Error(pushedRollback.output)
+    await api('POST', { type: 'command-complete', id: command.id, action: 'rollback' })
+    console.log(`Rolled back the approved change for ${title}`)
+    return
+  }
   const add = await run('git', ['add', '-A'])
   if (add.code !== 0) throw new Error(add.output)
   const commit = await run('git', ['commit', '-m', `nautilus: ${title}`])
   if (commit.code !== 0) throw new Error(commit.output)
   const pushed = await run('git', ['push', '--set-upstream', 'origin', branch])
   if (pushed.code !== 0) throw new Error(pushed.output)
-  await api('POST', { type: 'command-complete', id: command.id })
+  await api('POST', { type: 'command-complete', id: command.id, action: 'push' })
   console.log(`Pushed approved changes for ${title}`)
 }
 

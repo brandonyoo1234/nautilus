@@ -16,7 +16,7 @@ import {
 } from './_shared.js'
 
 type CompanionInbox = { id: string; title: string; instructions: string; success?: string; avoid?: string; provider?: string; createdAt: string }
-type CompanionCommand = { id: string; action: 'push'; createdAt: string }
+type CompanionCommand = { id: string; action: 'push' | 'rollback'; createdAt: string }
 
 function context(request: ApiRequest): GitHubContext {
   requireOwner(request)
@@ -83,7 +83,8 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     }
     if (type === 'command-complete') {
       await deleteRepositoryFile(githubContext, companionPaths.command(id), `nautilus: complete companion command ${id}`)
-      const updated: CompanionRecord = { ...record, status: 'accepted', updatedAt: now }
+      const action = body.action === 'rollback' ? 'rollback' : 'push'
+      const updated: CompanionRecord = { ...record, status: 'accepted', updatedAt: now, summary: action === 'rollback' ? 'The approved companion change was rolled back on its branch.' : record.summary }
       await writeRepositoryFile(githubContext, recordPath, updated, `nautilus: accept companion task ${id}`)
       return sendJson(response, 200, { record: updated })
     }

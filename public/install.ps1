@@ -1,0 +1,19 @@
+$ErrorActionPreference = 'Stop'
+$AppUrl = if ($env:NAUTILUS_URL) { $env:NAUTILUS_URL } else { 'https://nautilus-zeta-steel.vercel.app' }
+$InstallDir = if ($env:NAUTILUS_INSTALL_DIR) { $env:NAUTILUS_INSTALL_DIR } else { Join-Path $HOME '.nautilus' }
+$RawBase = 'https://raw.githubusercontent.com/brandonyoo1234/nautilus/main'
+New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
+Invoke-WebRequest "$RawBase/companion/nautilus-companion.mjs" -OutFile (Join-Path $InstallDir 'nautilus-companion.mjs')
+$Token = Read-Host 'Pairing token'
+$Root = Read-Host 'Project folder'
+$Agent = Read-Host 'Agent [claude/codex]'
+if (-not $Agent) { $Agent = 'claude' }
+$envLines = @(
+  "`$env:NAUTILUS_URL='$AppUrl'",
+  "`$env:NAUTILUS_PAIRING_TOKEN='$Token'",
+  "`$env:NAUTILUS_ROOT='$Root'",
+  "`$env:NAUTILUS_AGENT='$Agent'",
+  "node `"$(Join-Path $InstallDir 'nautilus-companion.mjs')`""
+)
+$envLines -join "`r`n" | Set-Content (Join-Path $InstallDir 'start.ps1')
+Write-Host "Installed. Start it with: $InstallDir\start.ps1"

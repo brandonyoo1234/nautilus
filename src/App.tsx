@@ -66,6 +66,7 @@ type LiveTask = {
     workflowUrl?: string
     branch?: string
     pullNumber?: number
+    localBranch?: string
   }
 }
 
@@ -240,6 +241,8 @@ function App() {
   const [acceptTask, setAcceptTask] = useState<LiveTask | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null)
+  const [notifications, setNotifications] = useState(() => typeof Notification !== 'undefined' && Notification.permission === 'granted')
+  const previousStatuses = useRef<Record<string, LiveStatus>>({})
 
   const mode: ProductMode = demoMode ? 'demo' : (session.phase === 'connected' || cloudReady) ? 'live' : 'welcome'
   const tasks = mode === 'demo' ? demoTasks : liveTasks
@@ -326,7 +329,18 @@ function App() {
       try {
         const result = await apiRequest<{ tasks: LiveTask[] }>('/api/tasks', accessToken)
         if (cancelled) return
-        setLiveTasks(result.tasks ?? [])
+        const nextTasks = result.tasks ?? []
+        const oldStatuses = previousStatuses.current
+        if (notifications && typeof Notification !== 'undefined') {
+          nextTasks.forEach((task) => {
+            const previous = oldStatuses[task.id]
+            if (previous && previous !== task.status && (task.status === 'ready' || task.status === 'failed')) {
+              new Notification(task.status === 'ready' ? 'Nautilus update ready' : 'Nautilus task needs attention', { body: task.title, icon: '/nautilus-mark.svg' })
+            }
+          })
+        }
+        previousStatuses.current = Object.fromEntries(nextTasks.map((task) => [task.id, task.status]))
+        setLiveTasks(nextTasks)
         setTasksError(null)
         if (selectedTaskId) {
           const detail = await apiRequest<{ task: LiveTask }>(`/api/task?id=${encodeURIComponent(selectedTaskId)}`, accessToken)
@@ -344,7 +358,7 @@ function App() {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [accessToken, mode, selectedTaskId])
+  }, [accessToken, mode, selectedTaskId, notifications])
 
   const navigate = (next: Page) => {
     setPage(next)
@@ -420,6 +434,22 @@ function App() {
     setToast('Update accepted and sent for final approval.')
   }
 
+  const confirmRollback = async (task: LiveTask) => {
+    if (mode !== 'live' || task.execution !== 'companion' || !accessToken || !window.confirm('Roll back the last approved companion change?')) return
+    try {
+      const result = await apiRequest<{ task: LiveTask }>('/api/rollback', accessToken, { method: 'POST', body: JSON.stringify({ id: task.id }) })
+      setLiveTasks((current) => upsertTask(current, result.task))
+      setToast('Rollback sent to your companion.')
+    } catch { setToast('Nautilus could not start the rollback.') }
+  }
+
+  const enableNotifications = async () => {
+    if (typeof Notification === 'undefined') { setToast('This browser does not support notifications.'); return }
+    const permission = await Notification.requestPermission()
+    setNotifications(permission === 'granted')
+    setToast(permission === 'granted' ? 'Notifications enabled.' : 'Notifications remain off.')
+  }
+
   const handleInstall = async () => {
     if (!installPrompt) {
       setToast('Use your browser menu and choose “Add to Home Screen.”')
@@ -453,6 +483,7 @@ function App() {
             mode={mode}
             onBack={() => setSelectedTaskId(null)}
             onAccept={() => setAcceptTask(selectedTask)}
+            onRollback={() => void confirmRollback(selectedTask)}
             onStartAnother={() => { setSelectedTaskId(null); setPage('home') }}
           />
         ) : page === 'home' ? (
@@ -485,7 +516,7 @@ function App() {
         ) : page === 'tasks' ? (
           <TasksPage mode={mode} tasks={tasks} loading={tasksLoading} error={tasksError} onOpenTask={openTask} onPair={() => setPairOpen(true)} />
         ) : (
-          <SettingsPage mode={mode} session={session} project={project} onPair={() => setPairOpen(true)} onDisconnect={disconnect} onInstall={handleInstall} onLeaveDemo={() => setDemoMode(false)} />
+          <SettingsPage mode={mode} session={session} project={project} onPair={() => setPairOpen(true)} onDisconnect={disconnect} onInstall={handleInstall} notifications={notifications} onEnableNotifications={enableNotifications} onLeaveDemo={() => setDemoMode(false)} />
         )}
       </main>
 
@@ -822,7 +853,7 @@ function StatusPill({ status }: { status: LiveStatus }) {
   return <span className={`status-pill status-${status}`}>{status === 'queued' || status === 'working' ? <LoaderCircle className="spin" size={13} /> : status === 'accepted' ? <Check size={13} /> : status === 'failed' ? <AlertCircle size={13} /> : <span className="status-dot" />}{labels[status]}</span>
 }
 
-function TaskDetail({ task, mode, onBack, onAccept, onStartAnother }: { task: LiveTask; mode: ProductMode; onBack: () => void; onAccept: () => void; onStartAnother: () => void }) {
+function TaskDetail({ task, mode, onBack, onAccept, onRollback, onStartAnother }: { task: LiveTask; mode: ProductMode; onBack: () => void; onAccept: () => void; onRollback: () => void; onStartAnother: () => void }) {
   const summary = summaryItems(task.summary)
   const files = task.files ?? []
   const checks = task.checks ?? []
@@ -834,7 +865,7 @@ function TaskDetail({ task, mode, onBack, onAccept, onStartAnother }: { task: Li
 
       {(task.status === 'queued' || task.status === 'working') && <WorkingPanel task={task} />}
       {task.status === 'ready' && <ReviewPanel summary={summary} checks={checks} files={files} onAccept={onAccept} />}
-      {task.status === 'accepted' && <AcceptedPanel task={task} onStartAnother={onStartAnother} />}
+      {task.status === 'accepted' && <AcceptedPanel task={task} onRollback={onRollback} onStartAnother={onStartAnother} />}
       {task.status === 'failed' && <FailedPanel onStartAnother={onStartAnother} />}
 
       <TechnicalDetails task={task} />
@@ -876,14 +907,14 @@ function ReviewPanel({ summary, checks, files, onAccept }: { summary: string[]; 
   )
 }
 
-function AcceptedPanel({ task, onStartAnother }: { task: LiveTask; onStartAnother: () => void }) {
+function AcceptedPanel({ task, onRollback, onStartAnother }: { task: LiveTask; onRollback: () => void; onStartAnother: () => void }) {
   return (
     <section className="accepted-panel">
       <span className="accepted-mark"><Check size={28} /></span>
       <span className="eyebrow">Update accepted</span>
       <h2>Your approval was saved.</h2>
       <p>{task.url ? 'The update is ready for final approval in your connected project.' : 'Nautilus accepted this update. Its delivery details will appear when available.'}</p>
-      <div className="accepted-actions">{task.url && <a className="primary-button" href={task.url} target="_blank" rel="noreferrer">View final approval <ArrowRight size={16} /></a>}<button className="ghost-button" onClick={onStartAnother}>Start another task</button></div>
+      <div className="accepted-actions">{task.url && <a className="primary-button" href={task.url} target="_blank" rel="noreferrer">View final approval <ArrowRight size={16} /></a>}{task.execution === 'companion' && <button className="ghost-button" onClick={onRollback}>Rollback last change</button>}<button className="ghost-button" onClick={onStartAnother}>Start another task</button></div>
     </section>
   )
 }
@@ -930,7 +961,7 @@ function FileChanges({ files }: { files: LiveFile[] }) {
   )
 }
 
-function SettingsPage({ mode, session, project, onPair, onDisconnect, onInstall, onLeaveDemo }: { mode: ProductMode; session: SessionState; project?: string; onPair: () => void; onDisconnect: () => void; onInstall: () => void; onLeaveDemo: () => void }) {
+function SettingsPage({ mode, session, project, onPair, onDisconnect, onInstall, notifications, onEnableNotifications, onLeaveDemo }: { mode: ProductMode; session: SessionState; project?: string; onPair: () => void; onDisconnect: () => void; onInstall: () => void; notifications: boolean; onEnableNotifications: () => Promise<void>; onLeaveDemo: () => void }) {
   return (
     <div className="page settings-page">
       <div className="page-heading"><span className="eyebrow">Settings</span><h1>Your project and safety.</h1><p>See what is connected and what Nautilus will always ask you to approve.</p></div>
@@ -945,6 +976,8 @@ function SettingsPage({ mode, session, project, onPair, onDisconnect, onInstall,
         <SafetyRow title="Limit access to the connected project" copy="This device cannot ask Nautilus to work elsewhere." />
       </section>
       <section className="settings-card install-card"><span><Zap size={21} /></span><div><h2>Install Nautilus</h2><p>Add it to your phone for quick access while you travel.</p></div><button className="ghost-button" onClick={onInstall}>Add to home screen</button></section>
+      <section className="settings-card install-card"><span><MonitorUp size={21} /></span><div><h2>Connect your computer</h2><p>Install the companion to use Claude, Codex, or another local coding agent.</p></div><div className="settings-link-row"><a className="ghost-button" href="/install.sh">macOS / Linux</a><a className="ghost-button" href="/install.ps1">Windows</a></div></section>
+      <section className="settings-card install-card"><span><Activity size={21} /></span><div><h2>Task notifications</h2><p>{notifications ? 'You’ll be notified when a task is ready or needs attention.' : 'Get a notification when your agent finishes.'}</p></div><button className="ghost-button" onClick={() => void onEnableNotifications()} disabled={notifications}>{notifications ? 'Enabled' : 'Enable notifications'}</button></section>
       <details className="advanced-settings"><summary><span><Settings size={17} /> Advanced</span><ChevronDown size={16} /></summary><div><p>Live mode uses a paired access token stored only on this device. The token is sent to the Nautilus API with each request.</p><p>A powered-off computer cannot provide unsaved files, local-only data, or changes that have not been synced to the connected project.</p><code>Storage key: {TOKEN_KEY}</code></div></details>
     </div>
   )

@@ -971,6 +971,9 @@ a:focus-visible {
 
 .start-task { min-width: 128px; }
 
+.settings-link-row { display: flex; flex-wrap: wrap; gap: 7px; margin-left: auto; }
+.settings-link-row .ghost-button { text-decoration: none; white-space: nowrap; }
+
 .form-error {
   display: flex;
   align-items: center;
