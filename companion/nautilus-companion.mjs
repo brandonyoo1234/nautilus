@@ -40,7 +40,19 @@ function run(command, args, options = {}) {
 }
 
 async function work(task) {
+  const clean = await run('git', ['status', '--short'])
+  if (clean.output.trim()) {
+    await api('POST', { type: 'claim', id: task.id })
+    await api('POST', { type: 'result', id: task.id, status: 'failed', summary: 'The companion stopped because the project folder has uncommitted changes. Commit or stash them, then retry.' })
+    return
+  }
   await api('POST', { type: 'claim', id: task.id })
+  const localBranch = `nautilus/${task.id}`
+  const branch = await run('git', ['switch', '-c', localBranch])
+  if (branch.code !== 0) {
+    await api('POST', { type: 'result', id: task.id, status: 'failed', summary: branch.output })
+    return
+  }
   console.log(`Working on ${task.title}`)
   const prompt = [
     `You are working in the Nautilus project folder. Complete this request directly in the files:`,
@@ -52,7 +64,7 @@ async function work(task) {
   const result = await run(claudeCommand, ['-p', prompt, '--permission-mode', 'acceptEdits'])
   const diff = await run('git', ['diff', '--stat'])
   const status = result.code === 0 ? 'ready' : 'failed'
-  await api('POST', { type: 'result', id: task.id, status, summary: `${result.output}\n\n${diff.output}`.trim() })
+  await api('POST', { type: 'result', id: task.id, status, localBranch, summary: `${result.output}\n\n${diff.output}`.trim() })
   console.log(status === 'ready' ? `Ready for review: ${task.title}` : `Claude Code failed: ${task.title}`)
 }
 
@@ -65,11 +77,14 @@ async function push(command) {
   const record = await api('GET')
   const task = record.records?.find((item) => item.id === command.id)
   const title = task?.title || command.id
+  const branch = task?.localBranch || `nautilus/${command.id}`
+  const switched = await run('git', ['switch', branch])
+  if (switched.code !== 0) throw new Error(switched.output)
   const add = await run('git', ['add', '-A'])
   if (add.code !== 0) throw new Error(add.output)
   const commit = await run('git', ['commit', '-m', `nautilus: ${title}`])
   if (commit.code !== 0) throw new Error(commit.output)
-  const pushed = await run('git', ['push'])
+  const pushed = await run('git', ['push', '--set-upstream', 'origin', branch])
   if (pushed.code !== 0) throw new Error(pushed.output)
   await api('POST', { type: 'command-complete', id: command.id })
   console.log(`Pushed approved changes for ${title}`)
