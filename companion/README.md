@@ -1,6 +1,6 @@
 # Nautilus desktop companion
 
-The companion lets Nautilus use the Claude Code subscription already authorized on your computer. Anthropic documents Pro/Max support for Claude Code and non-interactive `claude -p`. It does not upload Claude cookies, passwords, or account tokens. Your phone sends task text to Nautilus; this process polls the paired queue, runs `claude` locally, and reports the result.
+The companion lets Nautilus use the coding agent already authorized on your computer. Claude Code Pro/Max subscriptions and Codex CLI account logins work locally; any other CLI agent can be configured too. It does not upload provider cookies, passwords, or account tokens. Your phone sends task text to Nautilus; this process polls the paired queue, runs the selected agent locally, and reports the result.
 
 ## Setup
 
@@ -16,8 +16,30 @@ NAUTILUS_ROOT='/Users/you/Code/your-repo' \
 node companion/nautilus-companion.mjs
 ```
 
+Claude Code is the default. For a locally authorized Codex CLI account, set `NAUTILUS_AGENT=codex`:
+
+```sh
+NAUTILUS_AGENT=codex \
+NAUTILUS_URL=https://nautilus-zeta-steel.vercel.app \
+NAUTILUS_PAIRING_TOKEN='paste-the-pairing-token' \
+NAUTILUS_ROOT='/Users/you/Code/your-repo' \
+node companion/nautilus-companion.mjs
+```
+
+For another coding CLI, set its executable and JSON argument template. The `{prompt}` placeholder is replaced with the Nautilus request:
+
+```sh
+NAUTILUS_AGENT=custom \
+NAUTILUS_AGENT_COMMAND='your-agent' \
+NAUTILUS_AGENT_ARGS='["run","{prompt}"]' \
+NAUTILUS_URL=https://nautilus-zeta-steel.vercel.app \
+NAUTILUS_PAIRING_TOKEN='paste-the-pairing-token' \
+NAUTILUS_ROOT='/Users/you/Code/your-repo' \
+node companion/nautilus-companion.mjs
+```
+
 Keep the process and Mac awake while a subscription task is running. After Claude finishes, review the result in Nautilus. Press **Accept** in Nautilus to let the companion commit and push the approved changes.
 
-The companion removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from the Claude process environment so this path uses the signed-in subscription instead of accidentally billing an API account. Your Claude plan’s normal usage limits still apply; enabling usage credits can create additional charges after those limits.
+The companion removes `ANTHROPIC_API_KEY`/`ANTHROPIC_AUTH_TOKEN` for Claude and `OPENAI_API_KEY` for Codex, so those paths use the signed-in account instead of accidentally billing an API account. Provider plan limits still apply; usage credits or API billing may apply if you explicitly enable them.
 
 The current cloud/API-key path remains available when the Mac is asleep or powered off.

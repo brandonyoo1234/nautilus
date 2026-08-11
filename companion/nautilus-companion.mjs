@@ -7,7 +7,8 @@ const appUrl = (process.env.NAUTILUS_URL || '').replace(/\/$/, '')
 const pairingToken = process.env.NAUTILUS_PAIRING_TOKEN || ''
 const repoRoot = process.env.NAUTILUS_ROOT || process.cwd()
 const intervalMs = Number(process.env.NAUTILUS_POLL_MS || 5000)
-const claudeCommand = process.env.NAUTILUS_CLAUDE_COMMAND || 'claude'
+const agent = (process.env.NAUTILUS_AGENT || 'claude').toLowerCase()
+const agentCommand = process.env.NAUTILUS_AGENT_COMMAND || (agent === 'codex' ? 'codex' : 'claude')
 
 if (!appUrl || !pairingToken) {
   console.error('Set NAUTILUS_URL and NAUTILUS_PAIRING_TOKEN before starting the companion.')
@@ -61,14 +62,31 @@ async function work(task) {
     task.avoid ? `Avoid:\n${task.avoid}` : '',
     'Make the changes, run the most relevant checks, and summarize exactly what changed. Do not commit or push; Nautilus will handle approval.',
   ].filter(Boolean).join('\n\n')
-  const claudeEnv = { ...process.env }
-  delete claudeEnv.ANTHROPIC_API_KEY
-  delete claudeEnv.ANTHROPIC_AUTH_TOKEN
-  const result = await run(claudeCommand, ['-p', prompt, '--permission-mode', 'acceptEdits'], { env: claudeEnv })
+  const agentEnv = { ...process.env }
+  const agentArgs = agent === 'claude'
+    ? ['-p', prompt, '--permission-mode', 'acceptEdits']
+    : agent === 'codex'
+      ? ['exec', '--ephemeral', '--ignore-user-config', '--sandbox', 'workspace-write', prompt]
+      : customArgs(prompt)
+  if (agent === 'claude') {
+    delete agentEnv.ANTHROPIC_API_KEY
+    delete agentEnv.ANTHROPIC_AUTH_TOKEN
+  }
+  if (agent === 'codex') delete agentEnv.OPENAI_API_KEY
+  const result = await run(agentCommand, agentArgs, { env: agentEnv })
   const diff = await run('git', ['diff', '--stat'])
   const status = result.code === 0 ? 'ready' : 'failed'
   await api('POST', { type: 'result', id: task.id, status, localBranch, summary: `${result.output}\n\n${diff.output}`.trim() })
   console.log(status === 'ready' ? `Ready for review: ${task.title}` : `Claude Code failed: ${task.title}`)
+}
+
+function customArgs(prompt) {
+  const raw = process.env.NAUTILUS_AGENT_ARGS || '["{prompt}"]'
+  let args
+  try { args = JSON.parse(raw) } catch { throw new Error('NAUTILUS_AGENT_ARGS must be a JSON array.') }
+  if (!Array.isArray(args) || args.some((item) => typeof item !== 'string')) throw new Error('NAUTILUS_AGENT_ARGS must be a JSON array of strings.')
+  const replaced = args.map((item) => item.replaceAll('{prompt}', prompt))
+  return replaced.some((item) => item.includes(prompt)) ? replaced : [...replaced, prompt]
 }
 
 async function push(command) {

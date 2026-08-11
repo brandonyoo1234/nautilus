@@ -51,7 +51,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
             configured: names.has('OPENAI_API_KEY') || names.has('CODEX_ACCESS_TOKEN'),
             available: true,
             accountAvailable: true,
-            accountNote: 'Business/Enterprise workspaces can use a Codex access token for trusted automation. Plus/Pro subscriptions still need an OpenAI API key here.',
+            accountNote: 'Business/Enterprise workspaces can use a Codex access token for cloud automation. For a local Plus/Pro Codex login, use the Nautilus companion; cloud jobs use an OpenAI API key or supported access token.',
           },
           {
             id: 'anthropic-claude',
