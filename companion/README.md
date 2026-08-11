@@ -1,6 +1,6 @@
 # Nautilus desktop companion
 
-The companion lets Nautilus use the Claude Code subscription already authorized on your computer. It does not upload Claude cookies, passwords, or account tokens. Your phone sends task text to Nautilus; this process polls the paired queue, runs `claude` locally, and reports the result.
+The companion lets Nautilus use the Claude Code subscription already authorized on your computer. Anthropic documents Pro/Max support for Claude Code and non-interactive `claude -p`. It does not upload Claude cookies, passwords, or account tokens. Your phone sends task text to Nautilus; this process polls the paired queue, runs `claude` locally, and reports the result.
 
 ## Setup
 
@@ -17,5 +17,7 @@ node companion/nautilus-companion.mjs
 ```
 
 Keep the process and Mac awake while a subscription task is running. After Claude finishes, review the result in Nautilus. Press **Accept** in Nautilus to let the companion commit and push the approved changes.
+
+The companion removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from the Claude process environment so this path uses the signed-in subscription instead of accidentally billing an API account. Your Claude plan’s normal usage limits still apply; enabling usage credits can create additional charges after those limits.
 
 The current cloud/API-key path remains available when the Mac is asleep or powered off.

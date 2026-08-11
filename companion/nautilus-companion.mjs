@@ -61,7 +61,10 @@ async function work(task) {
     task.avoid ? `Avoid:\n${task.avoid}` : '',
     'Make the changes, run the most relevant checks, and summarize exactly what changed. Do not commit or push; Nautilus will handle approval.',
   ].filter(Boolean).join('\n\n')
-  const result = await run(claudeCommand, ['-p', prompt, '--permission-mode', 'acceptEdits'])
+  const claudeEnv = { ...process.env }
+  delete claudeEnv.ANTHROPIC_API_KEY
+  delete claudeEnv.ANTHROPIC_AUTH_TOKEN
+  const result = await run(claudeCommand, ['-p', prompt, '--permission-mode', 'acceptEdits'], { env: claudeEnv })
   const diff = await run('git', ['diff', '--stat'])
   const status = result.code === 0 ? 'ready' : 'failed'
   await api('POST', { type: 'result', id: task.id, status, localBranch, summary: `${result.output}\n\n${diff.output}`.trim() })

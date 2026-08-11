@@ -25,11 +25,11 @@ Unsaved files, local databases, ignored files, and machine-only secrets remain u
 
 ## Identity and provider ownership
 
-No-login is incompatible with multi-user private folders and personal agent accounts. The alpha uses GitHub OAuth for identity and repository consent. Each user connects their own provider API key; Nautilus never uses the builder's personal Claude or Codex account. A paid ChatGPT/Codex or Claude subscription is not silently treated as API access: account OAuth/CLI authorization is only offered once the provider explicitly supports a server-side third-party integration.
+No-login is incompatible with multi-user private folders and personal agent accounts. The alpha uses GitHub OAuth for identity and repository consent. Each user connects their own provider API key for cloud execution; Nautilus never uses the builder's personal Claude or Codex account. A paid ChatGPT/Codex or Claude subscription is not silently treated as a cloud API key. Anthropic’s supported local Claude Code login can be used through the opt-in desktop companion, while powered-off cloud jobs still require an API key.
 
 ### Claude Pro/Max boundary
 
-Claude Pro/Max can sign in to Claude Code on a supported local machine, but that is not a documented credential that an unrelated cloud service can exchange or reuse. Nautilus therefore accepts an Anthropic API key for powered-off Mac jobs. Do not collect Claude browser cookies, passwords, or undocumented session tokens. If Anthropic publishes an official third-party authorization flow, add it as a provider adapter with short-lived, revocable tokens and explicit workspace consent.
+Claude Pro/Max can sign in to Claude Code on a supported local machine, and Anthropic documents `claude -p`/Agent SDK usage with a Claude plan. Nautilus uses that supported local path only: the companion runs on the user’s computer and keeps the login there. It does not collect browser cookies, passwords, or undocumented session tokens. Powered-off cloud jobs use an Anthropic API key instead.
 
 Provider credentials are stored server-side in the user's workspace secret store. They are injected only into an isolated run and are never sent to the phone, prompt, patch, logs, or browser storage.
 
