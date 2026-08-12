@@ -11,9 +11,9 @@ curl -fsSL "$RAW_BASE/nautilus-companion.mjs" -o "$INSTALL_DIR/nautilus-companio
 chmod 700 "$INSTALL_DIR/nautilus-companion.mjs"
 
 printf '\nNautilus desktop companion\n\n'
-read -r -p 'Pairing token: ' PAIRING_TOKEN
-read -r -p 'Project folder: ' PROJECT_ROOT
-read -r -p 'Agent [claude/codex]: ' AGENT
+read -r -p 'Pairing token: ' PAIRING_TOKEN </dev/tty
+read -r -p 'Project folder: ' PROJECT_ROOT </dev/tty
+read -r -p 'Agent [claude/codex]: ' AGENT </dev/tty
 AGENT="${AGENT:-claude}"
 
 cat > "$INSTALL_DIR/start.sh" <<EOF
@@ -21,8 +21,8 @@ cat > "$INSTALL_DIR/start.sh" <<EOF
 NAUTILUS_URL='$APP_URL' \\
 NAUTILUS_RELAY_URL='$RELAY_URL' \\
 NAUTILUS_PAIRING_TOKEN='$PAIRING_TOKEN' \\
-NAUTILUS_ROOT='$PROJECT_ROOT' \\
-NAUTILUS_AGENT='$AGENT' \\
+NAUTILUS_ROOT='${PROJECT_ROOT}' \\
+NAUTILUS_AGENT='${AGENT}' \\
 node '$INSTALL_DIR/nautilus-companion.mjs'
 EOF
 chmod 700 "$INSTALL_DIR/start.sh"
