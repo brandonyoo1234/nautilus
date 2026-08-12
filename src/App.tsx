@@ -585,15 +585,15 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
         <img src="/nautilus-hero-v2.png" alt="A luminous nautilus shell formed from deep-ocean currents" />
         <div className="welcome-scrim" />
         <div className="welcome-copy">
-          <span className="eyebrow">Code from anywhere</span>
-          <h1>Keep building while your computer is off.</h1>
-          <p>Connect a cloud copy of your project, choose your own coding agent, and keep working from your phone while your computer is off.</p>
+          <span className="eyebrow">Your agents. Your code. Anywhere.</span>
+          <h1>Ship the next change from your phone.</h1>
+          <p>Nautilus gives Claude, Codex, and your other coding agents a safe inbox for real project work—whether your computer is awake or already in your bag.</p>
           <div className="welcome-actions">
             <button className="primary-button" onClick={onSignIn}>Connect a workspace <ArrowRight size={17} /></button>
             <button className="ghost-button" onClick={onPair}>Owner alpha</button>
             <button className="ghost-button" onClick={onDemo}>Explore demo</button>
           </div>
-          <p className="welcome-note"><Cloud size={14} /> Sign in with GitHub, choose a repository, then connect Claude or Codex.</p>
+          <p className="welcome-note"><ShieldCheck size={14} /> Review every change before it touches your project. Bring your own agent account or API key.</p>
           {(session.message || authError === 'github_not_configured') && <div className="welcome-message"><Info size={16} /><span>{authError === 'github_not_configured' ? 'GitHub sign-in still needs to be connected by the Nautilus owner.' : session.message}</span></div>}
         </div>
         <div className="welcome-laptop"><MonitorOff size={15} /> Your computer does not need to stay on</div>
@@ -602,9 +602,13 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
       <JourneyStrip connected={false} />
 
       <section className="plain-explainer">
-        <div><ShieldCheck size={21} /><span><strong>You stay in control</strong><small>Nautilus waits for you before accepting an update.</small></span></div>
-        <div><Cloud size={21} /><span><strong>Work continues online</strong><small>Close your phone or turn off your computer.</small></span></div>
-        <div><Code2 size={21} /><span><strong>Your code stays separate</strong><small>Your main project is never changed automatically.</small></span></div>
+        <div><ShieldCheck size={21} /><span><strong>Review before ship</strong><small>See the diff, checks, and summary before approval.</small></span></div>
+        <div><Cloud size={21} /><span><strong>Use your own agent</strong><small>Claude, Codex, API keys, or any local CLI.</small></span></div>
+        <div><Code2 size={21} /><span><strong>Made for real projects</strong><small>Branches, tests, rollback, and a clean handoff.</small></span></div>
+      </section>
+      <section className="pricing-strip">
+        <div><span className="eyebrow">Start free</span><h2>Try the workflow before you commit.</h2><p>Bring your own Claude, Codex, or API access. Nautilus stays lightweight; you pay providers directly.</p></div>
+        <div className="pricing-points"><span><Check size={15} /> Free PWA</span><span><Check size={15} /> Your provider account</span><span><Check size={15} /> No surprise model markup</span></div>
       </section>
     </div>
   )
@@ -794,7 +798,7 @@ function AskCard({ mode, companionAvailable, onStart }: { mode: ProductMode; com
   }
   return (
     <section className="ask-card">
-      <div className="ask-head"><div><span className="eyebrow">Ask Nautilus</span><h2>Describe what you want changed.</h2></div><span className="safe-copy"><ShieldCheck size={15} /> You review before accepting</span></div>
+      <div className="ask-head"><div><span className="eyebrow">Ask Nautilus</span><h2>Describe what you want changed.</h2></div><span className="safe-copy"><ShieldCheck size={15} /> Review before ship</span></div>
       <label className="main-prompt"><span className="sr-only">What should Nautilus change?</span><textarea value={instructions} onChange={(event) => setInstructions(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') void submit() }} placeholder="For example: Fix the checkout button covering content on small screens…" /></label>
       <div className="prompt-suggestions">
         {['Fix a bug from a screenshot', 'Add a small feature', 'Explain and fix an error'].map((label) => <button key={label} onClick={() => setInstructions(label === 'Add a small feature' ? 'Add a small feature that ' : `${label}: `)}>{label}</button>)}
