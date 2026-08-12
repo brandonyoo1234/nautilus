@@ -590,7 +590,7 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
           <p>Nautilus gives Claude, Codex, and your other coding agents a safe inbox for real project work—whether your computer is awake or already in your bag.</p>
           <div className="welcome-actions">
             <button className="primary-button" onClick={onSignIn}>Connect a workspace <ArrowRight size={17} /></button>
-            <button className="ghost-button" onClick={onPair}>Owner alpha</button>
+            <button className="ghost-button" onClick={onPair}>Pair a computer</button>
             <button className="ghost-button" onClick={onDemo}>Explore demo</button>
           </div>
           <p className="welcome-note"><ShieldCheck size={14} /> Review every change before it touches your project. Bring your own agent account or API key.</p>
@@ -643,16 +643,16 @@ function CloudSetupPage({ onConnected, onSignOut }: { onConnected: (workspace: {
   return <div className="page setup-page">
     <section className="setup-card">
       <div className="setup-progress" aria-label="Setup step 1 of 2"><span className="is-active"><b>1</b><small>Project</small></span><i /><span><b>2</b><small>Agent</small></span></div>
-      <span className="eyebrow">Cloud workspace</span>
-      <h1>Pick a project.</h1>
-      <p>One quick step: choose the folder Nautilus should work on. Your computer can be asleep because the cloud uses the latest copy in GitHub.</p>
+      <span className="eyebrow">Step 1 of 2 · project</span>
+      <h1>Choose where to work.</h1>
+      <p>Pick a GitHub project for cloud tasks. Your computer can be asleep because Nautilus works from the latest pushed copy.</p>
       <label className="setup-label" htmlFor="repo-select">Project repository</label>
       <select id="repo-select" value={selected} onChange={(event) => setSelected(event.target.value)} disabled={loading || saving}>
         <option value="">{loading ? 'Loading your repositories…' : repositories.length ? 'Choose a repository' : 'No repositories found'}</option>
         {repositories.map((repo) => <option key={repo.fullName} value={repo.fullName}>{repo.fullName}{repo.private ? ' · private' : ''}</option>)}
       </select>
       {error && <div className="setup-error"><AlertCircle size={16} />{error}</div>}
-      <button className="primary-button setup-submit" onClick={connect} disabled={!selected || saving}>{saving ? 'Connecting…' : 'Continue'} <ArrowRight size={17} /></button>
+      <button className="primary-button setup-submit" onClick={connect} disabled={!selected || saving}>{saving ? 'Connecting your project…' : 'Continue to agent setup'} <ArrowRight size={17} /></button>
       <div className="setup-provider-note"><Sparkles size={17} /><span><strong>Next: choose your coding agent</strong><small>Codex and Claude connections are kept per workspace and never use someone else’s account.</small></span></div>
       <button className="text-button" onClick={() => void onSignOut()}>Sign out</button>
     </section>
@@ -696,14 +696,14 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
   return <div className="page setup-page">
     <section className="setup-card">
       <div className="setup-progress" aria-label="Setup step 2 of 2"><span className="is-done"><b>✓</b><small>Project</small></span><i className="is-done" /><span className="is-active"><b>2</b><small>Agent</small></span></div>
-      <span className="eyebrow">Project connected</span>
+      <span className="eyebrow">Step 2 of 2 · agent</span>
       <h1>{workspace.repo}</h1>
-      <p>Choose the agent that will work on this project. Nautilus runs it in the cloud, so your computer can be off.</p>
+      <p>Choose who does the work. Cloud mode runs while your computer is off; the companion mode uses a subscription already signed in on your computer.</p>
       <label className="setup-label" htmlFor="provider-select">Coding agent</label>
       <select id="provider-select" value={provider} onChange={(event) => { setProvider(event.target.value); setCredentialType('api-key'); setApiKey(''); setBaseUrl(''); setCustomModel('') }} disabled={saving || loading}>
         {providers.map((item) => <option key={item.id} value={item.id}>{item.name}{item.available ? '' : ' · adapter next'}</option>)}
       </select>
-      <div className="setup-provider-note"><Info size={17} /><span><strong>Choose how to connect</strong><small>Use an API key for any plan. Codex Business/Enterprise users can also use an official access token for trusted automation.</small></span></div>
+      <div className="setup-provider-note"><Info size={17} /><span><strong>Cloud connection</strong><small>This key is stored as an encrypted repository secret and is only available inside the isolated agent run.</small></span></div>
       {selected?.accountAvailable && <div className="setup-choice" role="group" aria-label="Credential type"><button type="button" className={credentialType === 'api-key' ? 'selected' : ''} onClick={() => setCredentialType('api-key')}>API key</button><button type="button" className={credentialType === 'codex-access-token' ? 'selected' : ''} onClick={() => setCredentialType('codex-access-token')}>Codex account token</button></div>}
       {provider === 'openai-compatible' && <><label className="setup-label" htmlFor="provider-url">Responses API URL</label><input id="provider-url" className="setup-key" type="url" autoComplete="url" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://your-provider.example/v1/responses" disabled={saving} /><label className="setup-label" htmlFor="provider-model">Model name</label><input id="provider-model" className="setup-key" type="text" autoComplete="off" value={customModel} onChange={(event) => setCustomModel(event.target.value)} placeholder="the-model-name-your-provider-expects" disabled={saving} /><p className="setup-key-help">Use the provider’s HTTPS Responses API endpoint and exact model name. Both are stored as encrypted project secrets.</p></>}
       <label className="setup-label" htmlFor="provider-key">{credentialType === 'codex-access-token' ? 'Codex access token' : 'Provider API key'}</label>
@@ -712,6 +712,7 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
       {provider === 'anthropic-claude' && <p className="setup-hint">Have Claude Pro/Max? Use the Nautilus desktop companion to run your existing Claude Code subscription locally. This setup screen is for cloud API-key execution.</p>}
       {selected?.accountNote && <p className="setup-hint">{selected.accountNote}</p>}
       {selected?.note && <p className="setup-hint">{selected.note}</p>}
+      <div className="setup-reassurance"><span><Check size={14} /> No provider markup</span><span><Check size={14} /> Review before push</span><span><Check size={14} /> Revoke anytime</span></div>
       {message && <div className="setup-success"><CheckCircle2 size={16} />{message}</div>}
       <button className="primary-button setup-submit" onClick={save} disabled={!apiKey.trim() || (provider === 'openai-compatible' && (!baseUrl.trim() || !customModel.trim())) || saving || !selected?.available}>{saving ? 'Saving securely…' : selected?.configured ? 'Replace provider connection' : 'Connect agent'} <ArrowRight size={17} /></button>
       {selected?.configured && <button className="primary-button setup-submit" onClick={() => onReady(provider)} disabled={installing}>Start prompting <ArrowRight size={17} /></button>}
@@ -782,6 +783,7 @@ function AskCard({ mode, companionAvailable, onStart }: { mode: ProductMode; com
   const [execution, setExecution] = useState<'cloud' | 'companion'>('cloud')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [showExamples, setShowExamples] = useState(false)
   const submit = async () => {
     if (!instructions.trim() || submitting) return
     setSubmitting(true)
@@ -801,9 +803,10 @@ function AskCard({ mode, companionAvailable, onStart }: { mode: ProductMode; com
     <section className="ask-card">
       <div className="ask-head"><div><span className="eyebrow">Ask Nautilus</span><h2>Describe what you want changed.</h2></div><span className="safe-copy"><ShieldCheck size={15} /> Review before ship</span></div>
       <label className="main-prompt"><span className="sr-only">What should Nautilus change?</span><textarea value={instructions} onChange={(event) => setInstructions(event.target.value)} onKeyDown={(event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') void submit() }} placeholder="For example: Fix the checkout button covering content on small screens…" /></label>
-      <div className="prompt-suggestions">
+      <div className="prompt-toolbar"><span className="prompt-tip"><Sparkles size={13} /> Plain English is enough</span><button className="details-toggle" onClick={() => setShowExamples((open) => !open)} aria-expanded={showExamples}>Examples <ChevronDown size={15} /></button></div>
+      {showExamples && <div className="prompt-suggestions">
         {['Fix a bug from a screenshot', 'Add a small feature', 'Explain and fix an error'].map((label) => <button key={label} onClick={() => setInstructions(label === 'Add a small feature' ? 'Add a small feature that ' : `${label}: `)}>{label}</button>)}
-      </div>
+      </div>}
       <button className="details-toggle" onClick={() => setDetailsOpen((open) => !open)} aria-expanded={detailsOpen}>Add helpful details <ChevronDown size={15} /></button>
       {detailsOpen && <div className="helpful-details">
         <label><span>How will you know it is right? <small>Optional</small></span><textarea value={success} onChange={(event) => setSuccess(event.target.value)} placeholder="The button stays visible and the page works at every screen size." /></label>
@@ -879,10 +882,11 @@ function TaskDetail({ task, mode, onBack, onAccept, onRollback, onStartAnother }
 }
 
 function WorkingPanel({ task }: { task: LiveTask }) {
+  const local = task.execution === 'companion'
   return (
     <section className="working-panel">
       <div className="working-orbit"><span><Sparkles size={23} /></span><i /></div>
-      <div><span className="eyebrow">Working in the background</span><h2>Nautilus is making the change.</h2><p>You can close this page. The task will keep running online and appear here when it is ready.</p></div>
+      <div><span className="eyebrow">{local ? 'Running on your computer' : 'Working in the background'}</span><h2>Nautilus is making the change.</h2><p>{local ? 'Keep your paired computer awake while its local agent works. You can safely leave this page.' : 'You can close this page. The task will keep running online and appear here when it is ready.'}</p></div>
       <ol className="simple-progress">
         <li className="done"><span><Check size={13} /></span>Getting ready</li>
         <li className={task.status === 'working' ? 'active' : ''}><span>2</span>Understanding your project</li>
@@ -939,6 +943,7 @@ function TechnicalDetails({ task }: { task: LiveTask }) {
         <div className="technical-facts">
           <TechFact label="Task ID" value={task.id} />
           <TechFact label="Status" value={task.status} />
+          <TechFact label="Run location" value={task.execution === 'companion' ? 'Your computer' : 'Cloud runner'} />
           {technical?.branch && <TechFact label="Branch" value={technical.branch} copy />}
           {technical?.pullNumber && <TechFact label="Pull request" value={`#${technical.pullNumber}`} />}
           {technical?.workflowUrl && technical.workflowUrl !== '#' && <a href={technical.workflowUrl} target="_blank" rel="noreferrer">Open workflow <ArrowRight size={14} /></a>}
@@ -1017,7 +1022,12 @@ function PairModal({ session, onClose, onPair, onDemo }: { session: SessionState
         <span className="modal-icon"><Cloud size={22} /></span>
         <span className="eyebrow">Connect code</span>
         <h2 id="pair-title">Pair this device.</h2>
-        <p>Paste the pairing code from your Nautilus connection link. Nautilus will confirm the project before showing live tasks.</p>
+        <p>Connect your phone to a project in under a minute. You only need to copy a one-time code from the computer you want Nautilus to reach.</p>
+        <ol className="pair-steps">
+          <li><b>1</b><span><strong>Open Nautilus on your computer</strong><small>Use the connection link from the companion setup.</small></span></li>
+          <li><b>2</b><span><strong>Paste the code here</strong><small>It identifies your project, not your Claude or Codex account.</small></span></li>
+          <li><b>3</b><span><strong>Prompt from anywhere</strong><small>Review every change before it reaches your project.</small></span></li>
+        </ol>
         <label className="pair-field"><span>Pairing code</span><input type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submit() }} placeholder="Paste pairing code" /></label>
         {(error || session.message) && <div className="modal-error"><AlertCircle size={16} /><span>{error ?? session.message}</span></div>}
         <div className="pair-trust"><ShieldCheck size={17} /><span>Nautilus will not show “Connected” until the service confirms your project.</span></div>
