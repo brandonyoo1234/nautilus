@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $AppUrl = if ($env:NAUTILUS_URL) { $env:NAUTILUS_URL } else { 'https://nautilus-zeta-steel.vercel.app' }
-$RelayUrl = if ($env:NAUTILUS_RELAY_URL) { $env:NAUTILUS_RELAY_URL } else { 'https://nautilus-local-relay.chatter-account.workers.dev' }
+$RelayUrl = if ($env:NAUTILUS_RELAY_URL) { $env:NAUTILUS_RELAY_URL } else { 'https://nautilus-local-relay.nautilus-local-relay.workers.dev' }
 $InstallDir = if ($env:NAUTILUS_INSTALL_DIR) { $env:NAUTILUS_INSTALL_DIR } else { Join-Path $HOME '.nautilus' }
 $RawBase = 'https://raw.githubusercontent.com/brandonyoo1234/nautilus/main'
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null

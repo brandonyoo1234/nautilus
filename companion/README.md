@@ -11,7 +11,7 @@ The companion lets Nautilus use the coding agent already authorized on your comp
 
 ```sh
 NAUTILUS_URL=https://nautilus-zeta-steel.vercel.app \
-NAUTILUS_RELAY_URL=https://nautilus-local-relay.chatter-account.workers.dev \
+NAUTILUS_RELAY_URL=https://nautilus-local-relay.nautilus-local-relay.workers.dev \
 NAUTILUS_PAIRING_TOKEN='paste-the-pairing-token' \
 NAUTILUS_ROOT='/Users/you/Code/your-repo' \
 node companion/nautilus-companion.mjs

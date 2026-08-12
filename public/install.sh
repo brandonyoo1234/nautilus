@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_URL="${NAUTILUS_URL:-https://nautilus-zeta-steel.vercel.app}"
-RELAY_URL="${NAUTILUS_RELAY_URL:-https://nautilus-local-relay.chatter-account.workers.dev}"
+RELAY_URL="${NAUTILUS_RELAY_URL:-https://nautilus-local-relay.nautilus-local-relay.workers.dev}"
 INSTALL_DIR="${NAUTILUS_INSTALL_DIR:-$HOME/.nautilus}"
 RAW_BASE="https://raw.githubusercontent.com/brandonyoo1234/nautilus/main"
 
