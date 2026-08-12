@@ -678,6 +678,12 @@ a:focus-visible {
 .pricing-points span { display: flex; align-items: center; gap: 7px; }
 .pricing-points svg { color: var(--seafoam); }
 
+@media (max-width: 720px) {
+  .pricing-strip { grid-template-columns: 1fr; gap: 17px; padding: 19px; }
+  .pricing-points { grid-template-columns: 1fr 1fr; gap: 9px 14px; }
+  .pricing-points span:last-child { grid-column: 1 / -1; }
+}
+
 .plain-explainer strong {
   color: var(--text);
   font-size: 12px;
@@ -800,6 +806,19 @@ a:focus-visible {
   padding: 23px;
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.17), inset 0 1px rgba(255, 255, 255, 0.03);
 }
+
+.workspace-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 13px;
+  padding: 0 3px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.workspace-status-row > span { display: inline-flex; align-items: center; gap: 7px; color: var(--seafoam); font-weight: 700; }
+.workspace-status-row small { color: var(--muted-2); font-size: 9px; }
 
 .ask-card::before {
   position: absolute;

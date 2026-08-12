@@ -753,6 +753,7 @@ function WorkspaceHome({ mode, project, tasks, loading, error, companionAvailabl
         </div>
       </section>
       <JourneyStrip connected activeStatus={latestStatus} />
+      <div className="workspace-status-row"><span><span className="status-dot" />{companionAvailable ? 'Phone paired' : 'Cloud workspace'}</span><small>{companionAvailable ? 'Your computer can receive local agent tasks.' : 'Cloud tasks run even when your computer is off.'}</small></div>
       {error && <InlineNotice tone="warning" icon={<RefreshCw size={17} />}>{error}</InlineNotice>}
       <AskCard mode={mode} companionAvailable={companionAvailable} onStart={onStart} />
       <section className="home-grid">
