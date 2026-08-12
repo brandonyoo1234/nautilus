@@ -7,8 +7,16 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Invoke-WebRequest "$RawBase/nautilus-companion.mjs" -OutFile (Join-Path $InstallDir 'nautilus-companion.mjs')
 $Token = Read-Host 'Pairing token'
 $Root = Read-Host 'Project folder'
-$Agent = Read-Host 'Agent [claude/codex]'
-if (-not $Agent) { $Agent = 'claude' }
+if (Get-Command claude -ErrorAction SilentlyContinue) {
+  $Agent = 'claude'
+  Write-Host 'Found Claude Code; using your local Claude subscription.'
+} elseif (Get-Command codex -ErrorAction SilentlyContinue) {
+  $Agent = 'codex'
+  Write-Host 'Found Codex CLI; using your local Codex subscription.'
+} else {
+  $Agent = Read-Host 'Agent command (claude/codex)'
+  if (-not $Agent) { $Agent = 'claude' }
+}
 $envLines = @(
   "`$env:NAUTILUS_URL='$AppUrl'",
   "`$env:NAUTILUS_RELAY_URL='$RelayUrl'",
