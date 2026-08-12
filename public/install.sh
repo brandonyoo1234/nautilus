@@ -4,10 +4,10 @@ set -euo pipefail
 APP_URL="${NAUTILUS_URL:-https://nautilus-zeta-steel.vercel.app}"
 RELAY_URL="${NAUTILUS_RELAY_URL:-https://nautilus-local-relay.nautilus-local-relay.workers.dev}"
 INSTALL_DIR="${NAUTILUS_INSTALL_DIR:-$HOME/.nautilus}"
-RAW_BASE="https://raw.githubusercontent.com/brandonyoo1234/nautilus/main"
+RAW_BASE="$APP_URL"
 
 mkdir -p "$INSTALL_DIR"
-curl -fsSL "$RAW_BASE/companion/nautilus-companion.mjs" -o "$INSTALL_DIR/nautilus-companion.mjs"
+curl -fsSL "$RAW_BASE/nautilus-companion.mjs" -o "$INSTALL_DIR/nautilus-companion.mjs"
 chmod 700 "$INSTALL_DIR/nautilus-companion.mjs"
 
 printf '\nNautilus desktop companion\n\n'
