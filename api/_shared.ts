@@ -119,6 +119,27 @@ export function requireOwner(request: ApiRequest) {
   }
 }
 
+export function bearerToken(request: ApiRequest) {
+  const rawAuthorization = request.headers.authorization
+  const authorization = Array.isArray(rawAuthorization) ? rawAuthorization[0] : rawAuthorization
+  return authorization?.startsWith('Bearer ') ? authorization.slice(7) : ''
+}
+
+export function relayUrl() {
+  return (process.env.NAUTILUS_RELAY_URL || '').replace(/\/$/, '')
+}
+
+export async function relay<T>(request: ApiRequest, path: string, init: RequestInit = {}) {
+  const base = relayUrl()
+  if (!base) throw new ApiError(503, 'Local-folder relay is not configured yet.')
+  const token = bearerToken(request)
+  if (!token) throw new ApiError(401, 'Pair this device before using a local folder.')
+  const response = await fetch(`${base}${path}`, { ...init, headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...init.headers } })
+  const payload = await response.json().catch(() => ({})) as T & { error?: string }
+  if (!response.ok) throw new ApiError(response.status, payload.error || 'The local-folder relay could not complete that action.')
+  return payload
+}
+
 export function requireMethod(request: ApiRequest, allowed: string[]) {
   if (!request.method || !allowed.includes(request.method)) throw new ApiError(405, 'That action is not supported.')
 }

@@ -5,6 +5,8 @@ import process from 'node:process'
 
 const appUrl = (process.env.NAUTILUS_URL || '').replace(/\/$/, '')
 const pairingToken = process.env.NAUTILUS_PAIRING_TOKEN || ''
+const relayUrl = (process.env.NAUTILUS_RELAY_URL || '').replace(/\/$/, '')
+const relaySecret = process.env.NAUTILUS_RELAY_SECRET || pairingToken
 const repoRoot = process.env.NAUTILUS_ROOT || process.cwd()
 const intervalMs = Number(process.env.NAUTILUS_POLL_MS || 5000)
 const agent = (process.env.NAUTILUS_AGENT || 'claude').toLowerCase()
@@ -22,8 +24,11 @@ if (!existsSync(repoRoot)) {
 const headers = { Authorization: `Bearer ${pairingToken}`, Accept: 'application/json', 'Content-Type': 'application/json' }
 let busy = false
 
+function roomKey(value) { return Buffer.from(value, 'utf8').toString('base64url') }
+
 async function api(method = 'GET', body) {
-  const response = await fetch(`${appUrl}/api/companion`, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) })
+  const endpoint = relayUrl ? `${relayUrl}/room/${roomKey(pairingToken)}` : `${appUrl}/api/companion`
+  const response = await fetch(endpoint, { method, headers: { ...headers, ...(relayUrl ? { Authorization: `Bearer ${relaySecret}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
   const payload = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(payload.error || `Nautilus returned ${response.status}`)
   return payload

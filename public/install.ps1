@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $AppUrl = if ($env:NAUTILUS_URL) { $env:NAUTILUS_URL } else { 'https://nautilus-zeta-steel.vercel.app' }
+$RelayUrl = if ($env:NAUTILUS_RELAY_URL) { $env:NAUTILUS_RELAY_URL } else { 'https://nautilus-local-relay.chatter-account.workers.dev' }
 $InstallDir = if ($env:NAUTILUS_INSTALL_DIR) { $env:NAUTILUS_INSTALL_DIR } else { Join-Path $HOME '.nautilus' }
 $RawBase = 'https://raw.githubusercontent.com/brandonyoo1234/nautilus/main'
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
@@ -10,6 +11,7 @@ $Agent = Read-Host 'Agent [claude/codex]'
 if (-not $Agent) { $Agent = 'claude' }
 $envLines = @(
   "`$env:NAUTILUS_URL='$AppUrl'",
+  "`$env:NAUTILUS_RELAY_URL='$RelayUrl'",
   "`$env:NAUTILUS_PAIRING_TOKEN='$Token'",
   "`$env:NAUTILUS_ROOT='$Root'",
   "`$env:NAUTILUS_AGENT='$Agent'",

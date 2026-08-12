@@ -1,6 +1,11 @@
 import type { ApiRequest, ApiResponse } from './_types.js'
-import { acceptTask, ApiError, getProject, handleError, requireMethod, requireOwner, sendJson, type GitHubContext } from './_shared.js'
+import { acceptTask, ApiError, getProject, handleError, relay, relayUrl, requireMethod, requireOwner, sendJson, type GitHubContext, type LiveTask } from './_shared.js'
 import { getCloudContext } from './_auth.js'
+
+function room(request: ApiRequest) {
+  const authorization = Array.isArray(request.headers.authorization) ? request.headers.authorization[0] : request.headers.authorization
+  return Buffer.from(authorization?.startsWith('Bearer ') ? authorization.slice(7) : '', 'utf8').toString('base64url')
+}
 
 export default async function handler(request: ApiRequest, response: ApiResponse) {
   try {
@@ -10,6 +15,9 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     const body = request.body && typeof request.body === 'object' ? request.body as Record<string, unknown> : {}
     const id = typeof body.id === 'string' ? body.id : ''
     if (!id) throw new ApiError(400, 'Choose a task first.')
+    if (relayUrl() && request.headers['x-nautilus-local-mode'] === '1') {
+      return sendJson(response, 200, await relay<{ task: LiveTask }>(request, `/room/${room(request)}`, { method: 'POST', body: JSON.stringify({ type: 'accept', id }) }))
+    }
     return sendJson(response, 200, { task: await acceptTask(githubContext, id) })
   } catch (error) {
     return handleError(response, error)

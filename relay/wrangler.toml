@@ -1,0 +1,11 @@
+name = "nautilus-local-relay"
+main = "worker.js"
+compatibility_date = "2026-08-12"
+
+[[durable_objects.bindings]]
+name = "NAUTILUS_ROOM"
+class_name = "NautilusRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NautilusRoom"]

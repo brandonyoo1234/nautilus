@@ -1,16 +1,17 @@
 # Nautilus desktop companion
 
-The companion lets Nautilus use the coding agent already authorized on your computer. Claude Code Pro/Max subscriptions and Codex CLI account logins work locally; any other CLI agent can be configured too. It does not upload provider cookies, passwords, or account tokens. Your phone sends task text to Nautilus; this process polls the paired queue, runs the selected agent locally, and reports the result.
+The companion lets Nautilus use the coding agent already authorized on your computer. Claude Code Pro/Max subscriptions and Codex CLI account logins work locally; any other CLI agent can be configured too. It does not upload provider cookies, passwords, project files, or account tokens. Your phone sends task text to the local relay; this process polls the paired queue, runs the selected agent locally, and reports the result.
 
 ## Setup
 
 1. Install Claude Code and sign in once on the Mac: `npm install --global @anthropic-ai/claude-code`, then `claude`.
-2. Clone the connected GitHub repository onto the Mac.
+2. Put any local project folder on the Mac. It does not need to be on GitHub.
 3. Copy the pairing token from your Nautilus connection link.
 4. Start the companion from this repository:
 
 ```sh
 NAUTILUS_URL=https://nautilus-zeta-steel.vercel.app \
+NAUTILUS_RELAY_URL=https://nautilus-local-relay.chatter-account.workers.dev \
 NAUTILUS_PAIRING_TOKEN='paste-the-pairing-token' \
 NAUTILUS_ROOT='/Users/you/Code/your-repo' \
 node companion/nautilus-companion.mjs

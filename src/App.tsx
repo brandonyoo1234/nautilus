@@ -166,6 +166,10 @@ async function apiRequest<T>(path: string, token?: string | null, options?: Requ
   return response.json() as Promise<T>
 }
 
+function apiOptions(localMode: boolean, options?: RequestInit): RequestInit {
+  return { ...options, headers: { ...(options?.headers || {}), ...(localMode ? { 'X-Nautilus-Local-Mode': '1' } : {}) } }
+}
+
 function NautilusMark({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 96 96" aria-hidden="true" className="brand-mark">
@@ -327,7 +331,7 @@ function App() {
     const poll = async (showLoading = false) => {
       if (showLoading) setTasksLoading(true)
       try {
-        const result = await apiRequest<{ tasks: LiveTask[] }>('/api/tasks', accessToken)
+        const result = await apiRequest<{ tasks: LiveTask[] }>('/api/tasks', accessToken, apiOptions(Boolean(accessToken && !cloudReady)))
         if (cancelled) return
         const nextTasks = result.tasks ?? []
         const oldStatuses = previousStatuses.current
@@ -343,7 +347,7 @@ function App() {
         setLiveTasks(nextTasks)
         setTasksError(null)
         if (selectedTaskId) {
-          const detail = await apiRequest<{ task: LiveTask }>(`/api/task?id=${encodeURIComponent(selectedTaskId)}`, accessToken)
+          const detail = await apiRequest<{ task: LiveTask }>(`/api/task?id=${encodeURIComponent(selectedTaskId)}`, accessToken, apiOptions(Boolean(accessToken && !cloudReady)))
           if (!cancelled) setLiveTasks((current) => upsertTask(current, detail.task))
         }
       } catch {
@@ -358,7 +362,7 @@ function App() {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [accessToken, mode, selectedTaskId, notifications])
+  }, [accessToken, cloudReady, mode, selectedTaskId, notifications])
 
   const navigate = (next: Page) => {
     setPage(next)
@@ -413,7 +417,7 @@ function App() {
     }
     if (execution === 'companion' && !accessToken) throw new Error('Pair this device with the owner companion link first.')
     const body = { title, instructions, execution, ...(success ? { success } : {}), ...(avoid ? { avoid } : {}), ...(cloudReady ? { provider: cloudProvider } : {}) }
-    const result = await apiRequest<{ task: LiveTask }>('/api/tasks', accessToken, { method: 'POST', body: JSON.stringify(body) })
+    const result = await apiRequest<{ task: LiveTask }>('/api/tasks', accessToken, apiOptions(execution === 'companion', { method: 'POST', body: JSON.stringify(body) }))
     setLiveTasks((current) => upsertTask(current, result.task))
     openTask(result.task.id)
     setToast(execution === 'companion' ? 'Sent to your connected computer. Keep it awake while Claude works.' : 'Task started. You can close this device and come back later.')
@@ -428,7 +432,7 @@ function App() {
       return
     }
     if (!accessToken && !cloudReady) throw new Error('Connect a workspace before accepting an update.')
-    const result = await apiRequest<{ task: LiveTask }>('/api/accept', accessToken, { method: 'POST', body: JSON.stringify({ id: task.id }) })
+    const result = await apiRequest<{ task: LiveTask }>('/api/accept', accessToken, apiOptions(task.execution === 'companion', { method: 'POST', body: JSON.stringify({ id: task.id }) }))
     setLiveTasks((current) => upsertTask(current, result.task))
     setAcceptTask(null)
     setToast('Update accepted and sent for final approval.')

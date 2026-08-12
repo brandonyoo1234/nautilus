@@ -2,6 +2,7 @@
 set -euo pipefail
 
 APP_URL="${NAUTILUS_URL:-https://nautilus-zeta-steel.vercel.app}"
+RELAY_URL="${NAUTILUS_RELAY_URL:-https://nautilus-local-relay.chatter-account.workers.dev}"
 INSTALL_DIR="${NAUTILUS_INSTALL_DIR:-$HOME/.nautilus}"
 RAW_BASE="https://raw.githubusercontent.com/brandonyoo1234/nautilus/main"
 
@@ -18,6 +19,7 @@ AGENT="${AGENT:-claude}"
 cat > "$INSTALL_DIR/start.sh" <<EOF
 #!/usr/bin/env bash
 NAUTILUS_URL='$APP_URL' \\
+NAUTILUS_RELAY_URL='$RELAY_URL' \\
 NAUTILUS_PAIRING_TOKEN='$PAIRING_TOKEN' \\
 NAUTILUS_ROOT='$PROJECT_ROOT' \\
 NAUTILUS_AGENT='$AGENT' \\
