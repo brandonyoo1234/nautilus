@@ -422,7 +422,7 @@ function App() {
       setPairOpen(true)
       return
     }
-    if (execution === 'companion' && !accessToken) throw new Error('Pair this device with the owner companion link first.')
+    if (execution === 'companion' && !accessToken) throw new Error('Connect your computer first.')
     const body = { title, instructions, execution, ...(success ? { success } : {}), ...(avoid ? { avoid } : {}), ...(cloudReady ? { provider: cloudProvider } : {}) }
     const result = await apiRequest<{ task: LiveTask }>('/api/tasks', accessToken, apiOptions(execution === 'companion', { method: 'POST', body: JSON.stringify(body) }))
     setLiveTasks((current) => upsertTask(current, result.task))
@@ -552,7 +552,7 @@ function Sidebar({ page, mode, project, attentionCount, onNavigate, onPair, onIn
       <div className="sidebar-spacer" />
       <button className={`project-mini mode-${mode}`} onClick={mode === 'live' ? () => onNavigate('settings') : onPair}>
         <span className="project-mini-icon">{mode === 'live' ? <FolderGit2 size={18} /> : mode === 'demo' ? <Sparkles size={18} /> : <Cloud size={18} />}</span>
-        <span><small>{mode === 'live' ? 'Connected code' : mode === 'demo' ? 'Sample project' : 'No code connected'}</small><strong>{project ?? 'Pair this device'}</strong></span>
+        <span><small>{mode === 'live' ? 'Connected devices' : mode === 'demo' ? 'Sample project' : 'No computer connected'}</small><strong>{project ?? 'Connect your computer'}</strong></span>
         <ChevronRight size={17} />
       </button>
       <button className="install-button" onClick={onInstall}><Zap size={16} /> Install Nautilus</button>
@@ -573,7 +573,7 @@ function MobileHeader({ mode, project, onPair }: { mode: ProductMode; project?: 
   return (
     <header className="mobile-header">
       <div className="mobile-brand"><NautilusMark size={34} /><span>Nautilus</span></div>
-      <button className={`mobile-project mode-${mode}`} onClick={onPair}><span className="status-dot" />{mode === 'live' ? project : mode === 'demo' ? 'Demo' : 'Pair device'}</button>
+      <button className={`mobile-project mode-${mode}`} onClick={onPair}><span className="status-dot" />{mode === 'live' ? project : mode === 'demo' ? 'Demo' : 'Connect computer'}</button>
     </header>
   )
 }
@@ -601,7 +601,7 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
           <p>Nautilus gives Claude, Codex, and your other coding agents a safe inbox for real project work—whether your computer is awake or already in your bag.</p>
           <div className="welcome-actions">
             <button className="primary-button" onClick={onSignIn}>Connect a workspace <ArrowRight size={17} /></button>
-            <button className="ghost-button" onClick={onPair}>Pair a computer</button>
+            <button className="ghost-button" onClick={onPair}>Connect your computer</button>
             <button className="ghost-button" onClick={onDemo}>Explore demo</button>
           </div>
           <p className="welcome-note"><ShieldCheck size={14} /> Review every change before it touches your project. Bring your own agent account or API key.</p>
@@ -837,7 +837,7 @@ function TasksPage({ mode, tasks, loading, error, onOpenTask, onPair }: { mode: 
     const statusMatch = filter === 'all' || (filter === 'working' ? task.status === 'queued' || task.status === 'working' : task.status === filter)
     return statusMatch && `${task.title} ${task.project}`.toLowerCase().includes(query.toLowerCase())
   }), [filter, query, tasks])
-  if (mode === 'welcome') return <UnpairedPage title="Your tasks will appear here" copy="Pair this device to see work from your connected project." onPair={onPair} />
+  if (mode === 'welcome') return <UnpairedPage title="Your tasks will appear here" copy="Connect your computer to see work from your local project." onPair={onPair} />
   return (
     <div className="page tasks-page">
       {mode === 'demo' && <DemoBanner onLeave={onPair} />}
@@ -988,7 +988,7 @@ function SettingsPage({ mode, session, project, onPair, onDisconnect, onInstall,
       <div className="page-heading"><span className="eyebrow">Settings</span><h1>Your project and safety.</h1><p>See what is connected and what Nautilus will always ask you to approve.</p></div>
       <section className="settings-card">
         <div className="settings-heading"><span className="settings-icon"><FolderGit2 size={20} /></span><div><h2>Connected project</h2><p>The code Nautilus can work on from this device.</p></div></div>
-        <div className="connection-row"><span className={`connection-symbol mode-${mode}`}><span className="status-dot" /></span><div><strong>{mode === 'live' ? project : mode === 'demo' ? 'Sample Storefront' : 'No project connected'}</strong><small>{mode === 'live' ? 'Ready to use from anywhere' : mode === 'demo' ? 'Demo data only' : session.message ?? 'Pair this device to begin'}</small></div>{mode === 'live' ? <button onClick={onDisconnect}>Unpair device</button> : mode === 'demo' ? <button onClick={onLeaveDemo}>Leave demo</button> : <button className="small-primary" onClick={onPair}>Pair device</button>}</div>
+        <div className="connection-row"><span className={`connection-symbol mode-${mode}`}><span className="status-dot" /></span><div><strong>{mode === 'live' ? project : mode === 'demo' ? 'Sample Storefront' : 'No computer connected'}</strong><small>{mode === 'live' ? 'Ready to use from anywhere' : mode === 'demo' ? 'Demo data only' : session.message ?? 'Connect your computer to begin'}</small></div>{mode === 'live' ? <button onClick={onDisconnect}>Disconnect computer</button> : mode === 'demo' ? <button onClick={onLeaveDemo}>Leave demo</button> : <button className="small-primary" onClick={onPair}>Connect computer</button>}</div>
       </section>
       <section className="settings-card">
         <div className="settings-heading"><span className="settings-icon"><ShieldCheck size={20} /></span><div><h2>Safety</h2><p>These protections stay on for every task.</p></div></div>
@@ -1047,11 +1047,11 @@ function PairModal({ session, onClose, onPair, onCreateLocal, onDemo }: { sessio
         {localToken && <div className="local-token-card"><span className="eyebrow">Your private pairing token</span><code>{localToken}</code><button className="ghost-button" onClick={() => void navigator.clipboard?.writeText(localToken)}>Copy token</button><small>Run the computer installer, paste this token, choose the folder, and leave the companion running.</small></div>}
         {!localToken && <p className="pair-cloud-note">Already using GitHub cloud mode? You can connect it from the workspace setup instead.</p>}
         <ol className="pair-steps">
-          <li><b>1</b><span><strong>Open Nautilus on your computer</strong><small>Use the connection link from the companion setup.</small></span></li>
-          <li><b>2</b><span><strong>Paste the code here</strong><small>It identifies your project, not your Claude or Codex account.</small></span></li>
-          <li><b>3</b><span><strong>Prompt from anywhere</strong><small>Review every change before it reaches your project.</small></span></li>
+          <li><b>1</b><span><strong>Create a local connection here</strong><small>Nautilus makes a private token for your phone and computer.</small></span></li>
+          <li><b>2</b><span><strong>Run the computer installer</strong><small>Choose the local folder and use the agent already signed in there.</small></span></li>
+          <li><b>3</b><span><strong>Prompt from your phone</strong><small>Review every change before it reaches your project.</small></span></li>
         </ol>
-        <label className="pair-field"><span>Pairing code</span><input type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submit() }} placeholder="Paste pairing code" /></label>
+        {!localToken && <label className="pair-field"><span>Already have a connection token?</span><input type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submit() }} placeholder="Paste token" /></label>}
         {(error || session.message) && <div className="modal-error"><AlertCircle size={16} /><span>{error ?? session.message}</span></div>}
         <div className="pair-trust"><ShieldCheck size={17} /><span>Nautilus will not show “Connected” until the service confirms your project.</span></div>
         <div className="modal-actions"><button className="ghost-button" onClick={onDemo}>Explore demo</button>{localToken ? <button className="primary-button" onClick={onClose}>Done <Check size={17} /></button> : <button className="primary-button" disabled={!token.trim() || pairing} onClick={() => void submit()}>{pairing ? <LoaderCircle className="spin" size={17} /> : <ArrowRight size={17} />} Use pairing code</button>}</div>
