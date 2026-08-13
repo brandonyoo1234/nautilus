@@ -1009,7 +1009,7 @@ function SafetyRow({ title, copy }: { title: string; copy: string }) {
 }
 
 function UnpairedPage({ title, copy, onPair }: { title: string; copy: string; onPair: () => void }) {
-  return <div className="page unpaired-page"><div className="unpaired-card"><NautilusMark size={52} /><h1>{title}</h1><p>{copy}</p><button className="primary-button" onClick={onPair}>Pair this device <ArrowRight size={16} /></button></div></div>
+  return <div className="page unpaired-page"><div className="unpaired-card"><NautilusMark size={52} /><h1>{title}</h1><p>{copy}</p><button className="primary-button" onClick={onPair}>Connect your computer <ArrowRight size={16} /></button></div></div>
 }
 
 function PairModal({ session, onClose, onPair, onCreateLocal, onDemo }: { session: SessionState; onClose: () => void; onPair: (token: string) => Promise<boolean>; onCreateLocal: () => Promise<string | null>; onDemo: () => void }) {
