@@ -170,6 +170,13 @@ function apiOptions(localMode: boolean, options?: RequestInit): RequestInit {
   return { ...options, headers: { ...(options?.headers || {}), ...(localMode ? { 'X-Nautilus-Local-Mode': '1' } : {}) } }
 }
 
+function createLocalPairingToken() {
+  if (crypto.randomUUID) return `local_${crypto.randomUUID().replaceAll('-', '')}`
+  const bytes = new Uint8Array(24)
+  crypto.getRandomValues(bytes)
+  return `local_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`
+}
+
 function NautilusMark({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 96 96" aria-hidden="true" className="brand-mark">
@@ -525,7 +532,7 @@ function App() {
       </main>
 
       <MobileNav page={page} attentionCount={attentionCount} onNavigate={navigate} />
-      {pairOpen && <PairModal session={session} onClose={() => setPairOpen(false)} onPair={pairDevice} onDemo={() => { setPairOpen(false); setDemoMode(true) }} />}
+      {pairOpen && <PairModal session={session} onClose={() => setPairOpen(false)} onPair={pairDevice} onCreateLocal={async () => { const token = createLocalPairingToken(); const connected = await pairDevice(token); return connected ? token : null }} onDemo={() => { setPairOpen(false); setDemoMode(true) }} />}
       {acceptTask && <AcceptUpdateModal task={acceptTask} mode={mode} onClose={() => setAcceptTask(null)} onAccept={() => confirmAccept(acceptTask)} />}
       {toast && <div className="toast" role="status" aria-live="polite"><CheckCircle2 size={18} /><span>{toast}</span></div>}
     </div>
@@ -1005,10 +1012,11 @@ function UnpairedPage({ title, copy, onPair }: { title: string; copy: string; on
   return <div className="page unpaired-page"><div className="unpaired-card"><NautilusMark size={52} /><h1>{title}</h1><p>{copy}</p><button className="primary-button" onClick={onPair}>Pair this device <ArrowRight size={16} /></button></div></div>
 }
 
-function PairModal({ session, onClose, onPair, onDemo }: { session: SessionState; onClose: () => void; onPair: (token: string) => Promise<boolean>; onDemo: () => void }) {
+function PairModal({ session, onClose, onPair, onCreateLocal, onDemo }: { session: SessionState; onClose: () => void; onPair: (token: string) => Promise<boolean>; onCreateLocal: () => Promise<string | null>; onDemo: () => void }) {
   const [token, setToken] = useState('')
   const [pairing, setPairing] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [localToken, setLocalToken] = useState<string | null>(null)
   const ref = useDialogFocus(true, onClose)
   const submit = async () => {
     if (!token.trim() || pairing) return
@@ -1019,14 +1027,25 @@ function PairModal({ session, onClose, onPair, onDemo }: { session: SessionState
     if (connected) onClose()
     else setError('That code could not connect a project. Check it and try again.')
   }
+  const createLocal = async () => {
+    if (pairing) return
+    setPairing(true); setError(null)
+    const created = await onCreateLocal()
+    setPairing(false)
+    if (created) setLocalToken(created)
+    else setError('Nautilus could not create a local connection. Please try again.')
+  }
   return createPortal(
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <div ref={ref} className="modal-card pair-modal" role="dialog" aria-modal="true" aria-labelledby="pair-title">
         <button className="modal-close" onClick={onClose} aria-label="Close"><X size={19} /></button>
         <span className="modal-icon"><Cloud size={22} /></span>
-        <span className="eyebrow">Connect code</span>
-        <h2 id="pair-title">Pair this device.</h2>
-        <p>Connect your phone to a project in under a minute. You only need to copy a one-time code from the computer you want Nautilus to reach.</p>
+        <span className="eyebrow">Connect a computer</span>
+        <h2 id="pair-title">Use a local folder.</h2>
+        <p>Create a private connection for this device. Your project files and Claude/Codex login stay on the computer; Nautilus only carries prompts and task status.</p>
+        {!localToken && <button className="primary-button local-pair-button" onClick={() => void createLocal()} disabled={pairing}>{pairing ? <LoaderCircle className="spin" size={17} /> : <MonitorUp size={17} />} Create local connection</button>}
+        {localToken && <div className="local-token-card"><span className="eyebrow">Your private pairing token</span><code>{localToken}</code><button className="ghost-button" onClick={() => void navigator.clipboard?.writeText(localToken)}>Copy token</button><small>Run the computer installer, paste this token, choose the folder, and leave the companion running.</small></div>}
+        {!localToken && <p className="pair-cloud-note">Already using GitHub cloud mode? You can connect it from the workspace setup instead.</p>}
         <ol className="pair-steps">
           <li><b>1</b><span><strong>Open Nautilus on your computer</strong><small>Use the connection link from the companion setup.</small></span></li>
           <li><b>2</b><span><strong>Paste the code here</strong><small>It identifies your project, not your Claude or Codex account.</small></span></li>
@@ -1035,7 +1054,7 @@ function PairModal({ session, onClose, onPair, onDemo }: { session: SessionState
         <label className="pair-field"><span>Pairing code</span><input type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void submit() }} placeholder="Paste pairing code" /></label>
         {(error || session.message) && <div className="modal-error"><AlertCircle size={16} /><span>{error ?? session.message}</span></div>}
         <div className="pair-trust"><ShieldCheck size={17} /><span>Nautilus will not show “Connected” until the service confirms your project.</span></div>
-        <div className="modal-actions"><button className="ghost-button" onClick={onDemo}>Explore demo</button><button className="primary-button" disabled={!token.trim() || pairing} onClick={() => void submit()}>{pairing ? <LoaderCircle className="spin" size={17} /> : <ArrowRight size={17} />} Pair device</button></div>
+        <div className="modal-actions"><button className="ghost-button" onClick={onDemo}>Explore demo</button>{localToken ? <button className="primary-button" onClick={onClose}>Done <Check size={17} /></button> : <button className="primary-button" disabled={!token.trim() || pairing} onClick={() => void submit()}>{pairing ? <LoaderCircle className="spin" size={17} /> : <ArrowRight size={17} />} Use pairing code</button>}</div>
       </div>
     </div>, document.body,
   )
