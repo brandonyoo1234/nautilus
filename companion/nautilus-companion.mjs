@@ -46,16 +46,17 @@ function run(command, args, options = {}) {
 }
 
 async function work(task) {
-  const clean = await run('git', ['status', '--short'])
-  if (clean.output.trim()) {
+  const gitRepo = (await run('git', ['rev-parse', '--is-inside-work-tree'])).code === 0
+  const clean = gitRepo ? await run('git', ['status', '--short']) : { output: '' }
+  if (gitRepo && clean.output.trim()) {
     await api('POST', { type: 'claim', id: task.id })
     await api('POST', { type: 'result', id: task.id, status: 'failed', summary: 'The companion stopped because the project folder has uncommitted changes. Commit or stash them, then retry.' })
     return
   }
   await api('POST', { type: 'claim', id: task.id })
-  const localBranch = `nautilus/${task.id}`
-  const branch = await run('git', ['switch', '-c', localBranch])
-  if (branch.code !== 0) {
+  const localBranch = gitRepo ? `nautilus/${task.id}` : undefined
+  const branch = gitRepo ? await run('git', ['switch', '-c', localBranch]) : { code: 0, output: '' }
+  if (gitRepo && branch.code !== 0) {
     await api('POST', { type: 'result', id: task.id, status: 'failed', summary: branch.output })
     return
   }
@@ -79,9 +80,9 @@ async function work(task) {
   }
   if (agent === 'codex') delete agentEnv.OPENAI_API_KEY
   const result = await run(agentCommand, agentArgs, { env: agentEnv })
-  const diff = await run('git', ['diff', '--stat'])
+  const diff = gitRepo ? await run('git', ['diff', '--stat']) : { output: 'Local folder is not a Git repository; changes remain on this computer.' }
   const status = result.code === 0 ? 'ready' : 'failed'
-  await api('POST', { type: 'result', id: task.id, status, localBranch, summary: `${result.output}\n\n${diff.output}`.trim() })
+  await api('POST', { type: 'result', id: task.id, status, ...(localBranch ? { localBranch } : {}), summary: `${result.output}\n\n${diff.output}`.trim() })
   console.log(status === 'ready' ? `Ready for review: ${task.title}` : `Claude Code failed: ${task.title}`)
 }
 
@@ -95,6 +96,12 @@ function customArgs(prompt) {
 }
 
 async function push(command) {
+  const gitRepo = (await run('git', ['rev-parse', '--is-inside-work-tree'])).code === 0
+  if (!gitRepo) {
+    await api('POST', { type: 'command-complete', id: command.id, action: 'push' })
+    console.log(`Saved approved changes locally for ${command.id}`)
+    return
+  }
   const status = await run('git', ['status', '--short'])
   if (command.action !== 'rollback' && !status.output.trim()) {
     await api('POST', { type: 'command-complete', id: command.id })

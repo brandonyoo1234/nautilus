@@ -765,7 +765,7 @@ function WorkspaceHome({ mode, project, tasks, loading, error, companionAvailabl
         </div>
       </section>
       <JourneyStrip connected activeStatus={latestStatus} />
-      <div className="workspace-status-row"><span><span className="status-dot" />{companionAvailable ? 'Phone paired' : 'Cloud workspace'}</span><small>{companionAvailable ? 'Your computer can receive local agent tasks.' : 'Cloud tasks run even when your computer is off.'}</small></div>
+      <div className="workspace-status-row"><span><span className="status-dot" />{companionAvailable ? 'Computer connected' : 'Cloud workspace'}</span><small>{companionAvailable ? 'Local tasks need the computer awake. Cloud tasks can run while it is off.' : 'Cloud tasks run from the latest synced project, even while your computer is off.'}</small></div>
       {error && <InlineNotice tone="warning" icon={<RefreshCw size={17} />}>{error}</InlineNotice>}
       <AskCard mode={mode} companionAvailable={companionAvailable} onStart={onStart} />
       <section className="home-grid">
@@ -824,8 +824,8 @@ function AskCard({ mode, companionAvailable, onStart }: { mode: ProductMode; com
         <label><span>Anything to avoid? <small>Optional</small></span><textarea value={avoid} onChange={(event) => setAvoid(event.target.value)} placeholder="Do not change the desktop layout." /></label>
       </div>}
       {error && <p className="form-error"><AlertCircle size={15} /> {error}</p>}
-      {mode === 'live' && <div className="execution-choice" role="group" aria-label="Where should Nautilus run?"><button type="button" className={execution === 'cloud' ? 'selected' : ''} onClick={() => setExecution('cloud')}><Cloud size={15} /><span><strong>Cloud runner</strong><small>Works while your Mac is off</small></span></button><button type="button" className={execution === 'companion' ? 'selected' : ''} onClick={() => setExecution('companion')} disabled={!companionAvailable}><MonitorUp size={15} /><span><strong>My computer</strong><small>Uses your local agent login</small></span></button></div>}
-      <div className="ask-footer"><p>{mode === 'demo' ? 'This starts a sample task in your browser.' : execution === 'companion' ? 'Your paired companion runs Claude Code locally. Keep the computer awake.' : 'Nautilus works in a separate online copy of your project.'}</p><button className="primary-button start-task" disabled={!instructions.trim() || submitting} onClick={() => void submit()}>{submitting ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />} Start task</button></div>
+      {mode === 'live' && <div className="execution-choice" role="group" aria-label="Where should Nautilus run?"><button type="button" className={execution === 'cloud' ? 'selected' : ''} onClick={() => setExecution('cloud')}><Cloud size={15} /><span><strong>Cloud runner</strong><small>Runs while your computer is off</small></span></button><button type="button" className={execution === 'companion' ? 'selected' : ''} onClick={() => setExecution('companion')} disabled={!companionAvailable}><MonitorUp size={15} /><span><strong>Your computer</strong><small>Local folder; keep it awake</small></span></button></div>}
+      <div className="ask-footer"><p>{mode === 'demo' ? 'This starts a sample task in your browser.' : execution === 'companion' ? 'Your local agent edits the folder on your computer. Keep it awake until the task is ready.' : 'Nautilus works in a separate synced copy of your project.'}</p><button className="primary-button start-task" disabled={!instructions.trim() || submitting} onClick={() => void submit()}>{submitting ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />} Start task</button></div>
     </section>
   )
 }
