@@ -598,7 +598,7 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
         <div className="welcome-copy">
           <span className="eyebrow">Your agents. Your code. Anywhere.</span>
           <h1>Ship the next change from your phone.</h1>
-          <p>Nautilus gives Claude, Codex, and your other coding agents a safe inbox for real project work—whether your computer is awake or already in your bag.</p>
+          <p>Nautilus gives Claude, Codex, and your other coding agents a safe inbox for real project work. Send prompts from your phone while your computer is away; local tasks wait safely and resume when it wakes.</p>
           <div className="welcome-actions">
             <button className="primary-button" onClick={onSignIn}>Connect a workspace <ArrowRight size={17} /></button>
             <button className="ghost-button" onClick={onPair}>Connect your computer</button>
@@ -607,7 +607,7 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
           <p className="welcome-note"><ShieldCheck size={14} /> Review every change before it touches your project. Bring your own agent account or API key.</p>
           {(session.message || authError === 'github_not_configured') && <div className="welcome-message"><Info size={16} /><span>{authError === 'github_not_configured' ? 'GitHub sign-in still needs to be connected by the Nautilus owner.' : session.message}</span></div>}
         </div>
-        <div className="welcome-laptop"><MonitorOff size={15} /> Your computer does not need to stay on</div>
+        <div className="welcome-laptop"><MonitorOff size={15} /> Queue now · run when your computer wakes</div>
       </section>
 
       <JourneyStrip connected={false} />
@@ -765,7 +765,7 @@ function WorkspaceHome({ mode, project, tasks, loading, error, companionAvailabl
         </div>
       </section>
       <JourneyStrip connected activeStatus={latestStatus} />
-      <div className="workspace-status-row"><span><span className="status-dot" />{companionAvailable ? 'Computer connected' : 'Cloud workspace'}</span><small>{companionAvailable ? 'Local tasks need the computer awake. Cloud tasks can run while it is off.' : 'Cloud tasks run from the latest synced project, even while your computer is off.'}</small></div>
+      <div className="workspace-status-row"><span><span className="status-dot" />{companionAvailable ? 'Computer connected' : 'Cloud workspace'}</span><small>{companionAvailable ? 'Prompts queue while it is off and run when it wakes. Keep it awake during execution.' : 'Cloud tasks run from the latest synced project, even while your computer is off.'}</small></div>
       {error && <InlineNotice tone="warning" icon={<RefreshCw size={17} />}>{error}</InlineNotice>}
       <AskCard mode={mode} companionAvailable={companionAvailable} onStart={onStart} />
       <section className="home-grid">
@@ -825,7 +825,7 @@ function AskCard({ mode, companionAvailable, onStart }: { mode: ProductMode; com
       </div>}
       {error && <p className="form-error"><AlertCircle size={15} /> {error}</p>}
       {mode === 'live' && <div className="execution-choice" role="group" aria-label="Where should Nautilus run?"><button type="button" className={execution === 'cloud' ? 'selected' : ''} onClick={() => setExecution('cloud')}><Cloud size={15} /><span><strong>Cloud runner</strong><small>Runs while your computer is off</small></span></button><button type="button" className={execution === 'companion' ? 'selected' : ''} onClick={() => setExecution('companion')} disabled={!companionAvailable}><MonitorUp size={15} /><span><strong>Your computer</strong><small>Local folder; keep it awake</small></span></button></div>}
-      <div className="ask-footer"><p>{mode === 'demo' ? 'This starts a sample task in your browser.' : execution === 'companion' ? 'Your local agent edits the folder on your computer. Keep it awake until the task is ready.' : 'Nautilus works in a separate synced copy of your project.'}</p><button className="primary-button start-task" disabled={!instructions.trim() || submitting} onClick={() => void submit()}>{submitting ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />} Start task</button></div>
+      <div className="ask-footer"><p>{mode === 'demo' ? 'This starts a sample task in your browser.' : execution === 'companion' ? 'If it is off, your prompt waits in the queue. When it wakes, your local agent edits the folder.' : 'Nautilus works in a separate synced copy of your project.'}</p><button className="primary-button start-task" disabled={!instructions.trim() || submitting} onClick={() => void submit()}>{submitting ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />} Start task</button></div>
     </section>
   )
 }
@@ -997,7 +997,7 @@ function SettingsPage({ mode, session, project, onPair, onDisconnect, onInstall,
         <SafetyRow title="Limit access to the connected project" copy="This device cannot ask Nautilus to work elsewhere." />
       </section>
       <section className="settings-card install-card"><span><Zap size={21} /></span><div><h2>Install Nautilus</h2><p>Add it to your phone for quick access while you travel.</p></div><button className="ghost-button" onClick={onInstall}>Add to home screen</button></section>
-      <section className="settings-card install-card"><span><MonitorUp size={21} /></span><div><h2>Connect your computer</h2><p>Choose a local project folder once. The companion keeps files and your Claude/Codex login on that computer.</p><small className="install-note">Download the matching installer, run it, then paste your pairing code and choose the folder.</small></div><div className="settings-link-row"><a className="ghost-button" href="/install.sh" download="nautilus-install.sh">macOS / Linux</a><a className="ghost-button" href="/install.ps1" download="nautilus-install.ps1">Windows</a></div></section>
+      <section className="settings-card install-card"><span><MonitorUp size={21} /></span><div><h2>Connect your computer</h2><p>Choose a local project folder once. Prompts can queue while the computer is off and run when it wakes.</p><small className="install-note">Download the matching installer, run it, then paste your pairing code and choose the folder.</small></div><div className="settings-link-row"><a className="ghost-button" href="/install.sh" download="nautilus-install.sh">macOS / Linux</a><a className="ghost-button" href="/install.ps1" download="nautilus-install.ps1">Windows</a></div></section>
       <section className="settings-card install-card"><span><Activity size={21} /></span><div><h2>Task notifications</h2><p>{notifications ? 'You’ll be notified when a task is ready or needs attention.' : 'Get a notification when your agent finishes.'}</p></div><button className="ghost-button" onClick={() => void onEnableNotifications()} disabled={notifications}>{notifications ? 'Enabled' : 'Enable notifications'}</button></section>
       <details className="advanced-settings"><summary><span><Settings size={17} /> Advanced</span><ChevronDown size={16} /></summary><div><p>Live mode uses a paired access token stored only on this device. The token is sent to the Nautilus API with each request.</p><p>A powered-off computer cannot provide unsaved files, local-only data, or changes that have not been synced to the connected project.</p><code>Storage key: {TOKEN_KEY}</code></div></details>
     </div>
