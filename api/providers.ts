@@ -59,7 +59,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
             configured: names.has('ANTHROPIC_API_KEY'),
             available: true,
             accountAvailable: false,
-            accountNote: 'Claude Pro/Max can power Nautilus companion tasks through your local Claude Code login. Use an Anthropic API key only for cloud jobs that must run while the computer is off.',
+            accountNote: 'Claude Pro/Max can power Nautilus companion tasks through your local Claude Code login. For cloud jobs, use an Anthropic API key; subscription credentials must stay in Anthropic’s own Claude Code web/CLI surfaces.',
             note: 'Runs Claude Code in a separate, review-first GitHub Actions job.',
           },
           {
