@@ -722,6 +722,10 @@ a:focus-visible {
 .pricing-points { display: grid; align-content: center; gap: 9px; color: var(--muted); font-size: 10px; }
 .pricing-points span { display: flex; align-items: center; gap: 7px; }
 .pricing-points svg { color: var(--seafoam); }
+.legal-links { display: flex; justify-content: space-between; gap: 18px; margin: 18px 2px 0; color: var(--muted-2); font-size: 9px; line-height: 1.5; }
+.legal-links > span:last-child { display: inline-flex; gap: 14px; }
+.legal-links a { color: var(--muted); text-decoration: none; }
+.legal-links a:hover { color: var(--seafoam); }
 
 .prompt-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 11px; }
 .prompt-tip { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-2); font-size: 10px; }
@@ -2236,6 +2240,7 @@ a:focus-visible {
   .connection-row > button { grid-column: 1 / -1; width: 100%; }
   .install-card { grid-template-columns: 42px 1fr; }
   .install-card .ghost-button { grid-column: 1 / -1; width: 100%; }
+  .legal-links { align-items: flex-start; flex-direction: column; gap: 8px; }
   .modal-actions { display: grid; grid-template-columns: 1fr; }
   .modal-actions button { width: 100%; }
 }

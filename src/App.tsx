@@ -620,6 +620,7 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
         <div><span className="eyebrow">Start free</span><h2>Try the workflow before you commit.</h2><p>Bring your own Claude, Codex, or API access. Nautilus stays lightweight; you pay providers directly.</p></div>
         <div className="pricing-points"><span><Check size={15} /> Free PWA</span><span><Check size={15} /> Your provider account</span><span><Check size={15} /> No surprise model markup</span></div>
       </section>
+      <footer className="legal-links"><span>Private beta · bring your own provider credentials</span><span><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="/security.html">Security</a></span></footer>
     </div>
   )
 }

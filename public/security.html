@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nautilus · Security</title>
+    <link rel="stylesheet" href="/legal.css" />
+  </head>
+  <body><main><a class="back" href="/">← Back to Nautilus</a><p class="eyebrow">Nautilus private beta</p><h1>Security notes</h1><p class="lede">Nautilus is designed to minimize access, isolate provider credentials, and keep approval in your hands. It has not yet received an independent penetration test.</p><h2>Current controls</h2><ul><li>GitHub sessions are encrypted in HttpOnly, Secure, SameSite cookies.</li><li>OAuth uses a signed, expiring state value.</li><li>Provider keys are encrypted by GitHub before storage as repository secrets.</li><li>Cloud workflows run with a review-first patch boundary and protected-file checks.</li><li>Local relay requests require a pairing token and do not carry project files.</li><li>Production responses include CSP, HSTS, frame, content-type, and permissions protections.</li></ul><h2>Report a concern</h2><p>Until a dedicated security contact is published, do not send secrets in bug reports. Revoke exposed credentials first, then report the issue through the Nautilus project owner.</p></main></body>
+</html>

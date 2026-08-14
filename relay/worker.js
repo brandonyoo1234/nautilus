@@ -21,7 +21,11 @@ export class NautilusRoom {
     const current = await this.read()
     if (request.method === 'GET') return json({ tasks: current.tasks.filter((task) => task.status === 'queued'), commands: current.commands, records: current.tasks })
     if (request.method !== 'POST') return json({ error: 'Method not supported.' }, 405)
-    const body = await request.json().catch(() => ({}))
+    const declaredLength = Number(request.headers.get('content-length') || 0)
+    if (declaredLength > 65536) return json({ error: 'That request is too large.' }, 413)
+    const rawBody = await request.text()
+    if (rawBody.length > 65536) return json({ error: 'That request is too large.' }, 413)
+    const body = (() => { try { const value = JSON.parse(rawBody); return value && typeof value === 'object' ? value : {} } catch { return {} } })()
     const now = new Date().toISOString()
     const id = typeof body.id === 'string' ? body.id : ''
     if (body.type === 'create') {
@@ -32,11 +36,11 @@ export class NautilusRoom {
     }
     const task = current.tasks.find((item) => item.id === id)
     if (!task) return json({ error: 'That local task no longer exists.' }, 404)
-    if (body.type === 'claim') task.status = 'working'
-    else if (body.type === 'result') { task.status = body.status === 'failed' ? 'failed' : 'ready'; task.summary = typeof body.summary === 'string' ? body.summary.slice(0, 4000) : task.summary; task.localBranch = typeof body.localBranch === 'string' ? body.localBranch.slice(0, 120) : task.localBranch }
-    else if (body.type === 'accept') { task.status = 'accepted'; current.commands.push({ id, action: 'push', createdAt: now }) }
+    if (body.type === 'claim') { if (task.status !== 'queued') return json({ error: 'That task is no longer queued.' }, 409); task.status = 'working' }
+    else if (body.type === 'result') { if (task.status !== 'working') return json({ error: 'That task is not being worked on.' }, 409); task.status = body.status === 'failed' ? 'failed' : 'ready'; task.summary = typeof body.summary === 'string' ? body.summary.slice(0, 4000) : task.summary; task.localBranch = typeof body.localBranch === 'string' ? body.localBranch.slice(0, 120) : task.localBranch }
+    else if (body.type === 'accept') { if (task.status !== 'ready') return json({ error: 'Only a ready task can be accepted.' }, 409); task.status = 'accepted'; current.commands.push({ id, action: 'push', createdAt: now }) }
     else if (body.type === 'rollback') { if (task.status !== 'accepted') return json({ error: 'Only an accepted task can be rolled back.' }, 409); task.status = 'working'; current.commands.push({ id, action: 'rollback', createdAt: now }) }
-    else if (body.type === 'command-complete') { current.commands = current.commands.filter((command) => command.id !== id); task.status = 'accepted' }
+    else if (body.type === 'command-complete') { if (task.status !== 'accepted' && task.status !== 'working') return json({ error: 'That task has no active command.' }, 409); current.commands = current.commands.filter((command) => command.id !== id); task.status = 'accepted' }
     else return json({ error: 'Unsupported relay event.' }, 400)
     task.updatedAt = now
     await this.write(current)
@@ -44,7 +48,7 @@ export class NautilusRoom {
   }
 }
 
-function json(value, status = 200) { return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } }) }
+function json(value, status = 200) { return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } }) }
 
 export default {
   async fetch(request, env) {
