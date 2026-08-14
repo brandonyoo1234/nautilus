@@ -526,7 +526,7 @@ function App() {
         ) : page === 'tasks' ? (
           <TasksPage mode={mode} tasks={tasks} loading={tasksLoading} error={tasksError} onOpenTask={openTask} onPair={() => setPairOpen(true)} />
         ) : (
-          <SettingsPage mode={mode} session={session} project={project} onPair={() => setPairOpen(true)} onDisconnect={disconnect} onInstall={handleInstall} notifications={notifications} onEnableNotifications={enableNotifications} onLeaveDemo={() => setDemoMode(false)} />
+          <SettingsPage mode={mode} session={session} project={project} companionAvailable={Boolean(accessToken)} onPair={() => setPairOpen(true)} onDisconnect={disconnect} onInstall={handleInstall} notifications={notifications} onEnableNotifications={enableNotifications} onLeaveDemo={() => setDemoMode(false)} />
         )}
       </main>
 
@@ -600,7 +600,7 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
           <p>Nautilus gives Claude, Codex, and your other coding agents a safe inbox for real project work. Send prompts from your phone and let a cloud runner work from your latest synced project while your computer is completely off.</p>
           <div className="welcome-actions">
             <button className="primary-button" onClick={onSignIn}>Connect a workspace <ArrowRight size={17} /></button>
-            <button className="ghost-button" onClick={onPair}>Connect your computer</button>
+            <button className="ghost-button" onClick={onPair}>Connect a local folder</button>
             <button className="ghost-button" onClick={onDemo}>Explore demo</button>
           </div>
           <p className="welcome-note"><ShieldCheck size={14} /> Review every change before it touches your project. Bring your own agent account or API key.</p>
@@ -764,7 +764,7 @@ function WorkspaceHome({ mode, project, tasks, loading, error, companionAvailabl
         </div>
       </section>
       <JourneyStrip connected activeStatus={latestStatus} />
-      <div className="workspace-status-row"><span><span className="status-dot" />{companionAvailable ? 'Computer connected' : 'Cloud workspace'}</span><small>{companionAvailable ? 'Prompts queue while it is off and run when it wakes. Keep it awake during execution.' : 'Cloud tasks run from the latest synced project, even while your computer is off.'}</small></div>
+      <div className="workspace-status-row"><span><span className="status-dot" />Project connected</span><small>{companionAvailable ? 'Cloud runner is the default and works while your computer is off. Local mode is available when you need the private folder.' : 'Cloud tasks run from the latest synced project, even while your computer is off.'}</small></div>
       {error && <InlineNotice tone="warning" icon={<RefreshCw size={17} />}>{error}</InlineNotice>}
       <AskCard mode={mode} companionAvailable={companionAvailable} onStart={onStart} />
       <section className="home-grid">
@@ -836,7 +836,7 @@ function TasksPage({ mode, tasks, loading, error, onOpenTask, onPair }: { mode: 
     const statusMatch = filter === 'all' || (filter === 'working' ? task.status === 'queued' || task.status === 'working' : task.status === filter)
     return statusMatch && `${task.title} ${task.project}`.toLowerCase().includes(query.toLowerCase())
   }), [filter, query, tasks])
-  if (mode === 'welcome') return <UnpairedPage title="Your tasks will appear here" copy="Connect your computer to see work from your local project." onPair={onPair} />
+  if (mode === 'welcome') return <UnpairedPage title="Your tasks will appear here" copy="Connect a project to see cloud work from your phone, or add a private local folder." onPair={onPair} />
   return (
     <div className="page tasks-page">
       {mode === 'demo' && <DemoBanner onLeave={onPair} />}
@@ -981,13 +981,13 @@ function FileChanges({ files }: { files: LiveFile[] }) {
   )
 }
 
-function SettingsPage({ mode, session, project, onPair, onDisconnect, onInstall, notifications, onEnableNotifications, onLeaveDemo }: { mode: ProductMode; session: SessionState; project?: string; onPair: () => void; onDisconnect: () => void; onInstall: () => void; notifications: boolean; onEnableNotifications: () => Promise<void>; onLeaveDemo: () => void }) {
+function SettingsPage({ mode, session, project, companionAvailable, onPair, onDisconnect, onInstall, notifications, onEnableNotifications, onLeaveDemo }: { mode: ProductMode; session: SessionState; project?: string; companionAvailable: boolean; onPair: () => void; onDisconnect: () => void; onInstall: () => void; notifications: boolean; onEnableNotifications: () => Promise<void>; onLeaveDemo: () => void }) {
   return (
     <div className="page settings-page">
       <div className="page-heading"><span className="eyebrow">Settings</span><h1>Your project and safety.</h1><p>See what is connected and what Nautilus will always ask you to approve.</p></div>
       <section className="settings-card">
         <div className="settings-heading"><span className="settings-icon"><FolderGit2 size={20} /></span><div><h2>Connected project</h2><p>The code Nautilus can work on from this device.</p></div></div>
-        <div className="connection-row"><span className={`connection-symbol mode-${mode}`}><span className="status-dot" /></span><div><strong>{mode === 'live' ? project : mode === 'demo' ? 'Sample Storefront' : 'No computer connected'}</strong><small>{mode === 'live' ? 'Ready to use from anywhere' : mode === 'demo' ? 'Demo data only' : session.message ?? 'Connect your computer to begin'}</small></div>{mode === 'live' ? <button onClick={onDisconnect}>Disconnect computer</button> : mode === 'demo' ? <button onClick={onLeaveDemo}>Leave demo</button> : <button className="small-primary" onClick={onPair}>Connect computer</button>}</div>
+        <div className="connection-row"><span className={`connection-symbol mode-${mode}`}><span className="status-dot" /></span><div><strong>{mode === 'live' ? project : mode === 'demo' ? 'Sample Storefront' : 'No project connected'}</strong><small>{mode === 'live' ? companionAvailable ? 'Cloud runner ready; private local folder also connected' : 'Cloud runner ready; computer can stay off' : mode === 'demo' ? 'Demo data only' : session.message ?? 'Connect a project to begin'}</small></div>{mode === 'live' ? <button onClick={onDisconnect}>Disconnect project</button> : mode === 'demo' ? <button onClick={onLeaveDemo}>Leave demo</button> : <button className="small-primary" onClick={onPair}>Connect project</button>}</div>
       </section>
       <section className="settings-card">
         <div className="settings-heading"><span className="settings-icon"><ShieldCheck size={20} /></span><div><h2>Safety</h2><p>These protections stay on for every task.</p></div></div>
@@ -996,7 +996,7 @@ function SettingsPage({ mode, session, project, onPair, onDisconnect, onInstall,
         <SafetyRow title="Limit access to the connected project" copy="This device cannot ask Nautilus to work elsewhere." />
       </section>
       <section className="settings-card install-card"><span><Zap size={21} /></span><div><h2>Install Nautilus</h2><p>Add it to your phone for quick access while you travel.</p></div><button className="ghost-button" onClick={onInstall}>Add to home screen</button></section>
-      <section className="settings-card install-card"><span><MonitorUp size={21} /></span><div><h2>Connect your computer</h2><p>Choose a local project folder once. Prompts can queue while the computer is off and run when it wakes.</p><small className="install-note">Download the matching installer, run it, then paste your pairing code and choose the folder.</small></div><div className="settings-link-row"><a className="ghost-button" href="/install.sh" download="nautilus-install.sh">macOS / Linux</a><a className="ghost-button" href="/install.ps1" download="nautilus-install.ps1">Windows</a></div></section>
+      <section className="settings-card install-card"><span><MonitorUp size={21} /></span><div><h2>Optional: connect a private local folder</h2><p>Use this when a project should stay on your computer. Prompts wait while it is off and run when it wakes.</p><small className="install-note">Download the matching installer, run it, then paste your pairing code and choose the folder.</small></div><div className="settings-link-row"><a className="ghost-button" href="/install.sh" download="nautilus-install.sh">macOS / Linux</a><a className="ghost-button" href="/install.ps1" download="nautilus-install.ps1">Windows</a></div></section>
       <section className="settings-card install-card"><span><Activity size={21} /></span><div><h2>Task notifications</h2><p>{notifications ? 'You’ll be notified when a task is ready or needs attention.' : 'Get a notification when your agent finishes.'}</p></div><button className="ghost-button" onClick={() => void onEnableNotifications()} disabled={notifications}>{notifications ? 'Enabled' : 'Enable notifications'}</button></section>
       <details className="advanced-settings"><summary><span><Settings size={17} /> Advanced</span><ChevronDown size={16} /></summary><div><p>Live mode uses a paired access token stored only on this device. The token is sent to the Nautilus API with each request.</p><p>A powered-off computer cannot provide unsaved files, local-only data, or changes that have not been synced to the connected project.</p><code>Storage key: {TOKEN_KEY}</code></div></details>
     </div>
@@ -1008,7 +1008,7 @@ function SafetyRow({ title, copy }: { title: string; copy: string }) {
 }
 
 function UnpairedPage({ title, copy, onPair }: { title: string; copy: string; onPair: () => void }) {
-  return <div className="page unpaired-page"><div className="unpaired-card"><NautilusMark size={52} /><h1>{title}</h1><p>{copy}</p><button className="primary-button" onClick={onPair}>Connect your computer <ArrowRight size={16} /></button></div></div>
+  return <div className="page unpaired-page"><div className="unpaired-card"><NautilusMark size={52} /><h1>{title}</h1><p>{copy}</p><button className="primary-button" onClick={onPair}>Connect a project <ArrowRight size={16} /></button></div></div>
 }
 
 function PairModal({ session, onClose, onPair, onCreateLocal, onDemo }: { session: SessionState; onClose: () => void; onPair: (token: string) => Promise<boolean>; onCreateLocal: () => Promise<string | null>; onDemo: () => void }) {
