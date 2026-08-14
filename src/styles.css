@@ -894,6 +894,9 @@ a:focus-visible {
   justify-content: space-between;
   gap: 18px;
 }
+.ask-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.claude-web-button { border-color: rgba(255, 203, 120, .25); color: #ffdca4; }
+.claude-web-button:hover:not(:disabled) { border-color: rgba(255, 203, 120, .45); background: rgba(255, 203, 120, .08); }
 
 .ask-head h2 {
   margin: 5px 0 0;
@@ -2215,8 +2218,9 @@ a:focus-visible {
   .prompt-suggestions button { flex: 0 0 auto; }
   .prompt-toolbar { align-items: flex-start; flex-direction: column; gap: 7px; }
   .ask-footer { align-items: stretch; flex-direction: column; }
+  .ask-actions { align-items: stretch; flex-direction: column; }
   .ask-footer p { line-height: 1.5; }
-  .start-task { width: 100%; }
+  .ask-actions > * { width: 100%; }
   .home-panel { padding: 16px; }
   .task-list { padding: 0 12px; }
   .working-panel { grid-template-columns: 58px 1fr; padding: 18px; }

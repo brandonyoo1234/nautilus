@@ -12,6 +12,7 @@ import {
   Cloud,
   Code2,
   Copy,
+  ExternalLink,
   FileCode2,
   FolderGit2,
   Home,
@@ -513,6 +514,8 @@ function App() {
             <WorkspaceHome
               mode={mode}
               project={project ?? 'Connected project'}
+              cloudWorkspace={cloudAuth.workspace}
+              cloudProvider={cloudProvider}
               tasks={tasks}
               loading={tasksLoading}
               error={tasksError}
@@ -750,7 +753,7 @@ function JourneyStrip({ connected, activeStatus }: { connected: boolean; activeS
   )
 }
 
-function WorkspaceHome({ mode, project, tasks, loading, error, companionAvailable, onStart, onOpenTask, onViewTasks, onLeaveDemo }: { mode: ProductMode; project: string; tasks: LiveTask[]; loading: boolean; error: string | null; companionAvailable: boolean; onStart: (instructions: string, success?: string, avoid?: string, execution?: 'cloud' | 'companion') => Promise<void>; onOpenTask: (id: string) => void; onViewTasks: () => void; onLeaveDemo: () => void }) {
+function WorkspaceHome({ mode, project, cloudWorkspace, cloudProvider, tasks, loading, error, companionAvailable, onStart, onOpenTask, onViewTasks, onLeaveDemo }: { mode: ProductMode; project: string; cloudWorkspace?: { owner: string; repo: string }; cloudProvider: string; tasks: LiveTask[]; loading: boolean; error: string | null; companionAvailable: boolean; onStart: (instructions: string, success?: string, avoid?: string, execution?: 'cloud' | 'companion') => Promise<void>; onOpenTask: (id: string) => void; onViewTasks: () => void; onLeaveDemo: () => void }) {
   const ready = tasks.filter((task) => task.status === 'ready')
   const active = tasks.find((task) => task.status === 'working' || task.status === 'queued')
   const latestStatus = ready[0]?.status ?? active?.status ?? tasks[0]?.status
@@ -769,7 +772,7 @@ function WorkspaceHome({ mode, project, tasks, loading, error, companionAvailabl
       <JourneyStrip connected activeStatus={latestStatus} />
       <div className="workspace-status-row"><span><span className="status-dot" />Project connected</span><small>{companionAvailable ? 'Cloud runner is the default and works while your computer is off. Local mode is available when you need the private folder.' : 'Cloud tasks run from the latest synced project, even while your computer is off.'}</small></div>
       {error && <InlineNotice tone="warning" icon={<RefreshCw size={17} />}>{error}</InlineNotice>}
-      <AskCard mode={mode} companionAvailable={companionAvailable} onStart={onStart} />
+      <AskCard mode={mode} companionAvailable={companionAvailable} cloudWorkspace={cloudWorkspace} cloudProvider={cloudProvider} onStart={onStart} />
       <section className="home-grid">
         <div className="home-panel attention-panel">
           <div className="section-heading"><div><span className="eyebrow">Your attention</span><h2>{ready.length ? `${ready.length} update${ready.length === 1 ? '' : 's'} ready` : active ? 'Nautilus is working' : 'You are all caught up'}</h2></div>{(ready.length > 0 || active) && <button onClick={onViewTasks}>View all <ArrowRight size={15} /></button>}</div>
@@ -788,7 +791,7 @@ function DemoBanner({ onLeave }: { onLeave: () => void }) {
   return <div className="demo-banner"><Sparkles size={17} /><span><strong>Demo mode</strong> — everything here is sample data. Nothing is connected or sent anywhere.</span><button onClick={onLeave}>Pair instead</button></div>
 }
 
-function AskCard({ mode, companionAvailable, onStart }: { mode: ProductMode; companionAvailable: boolean; onStart: (instructions: string, success?: string, avoid?: string, execution?: 'cloud' | 'companion') => Promise<void> }) {
+function AskCard({ mode, companionAvailable, cloudWorkspace, cloudProvider, onStart }: { mode: ProductMode; companionAvailable: boolean; cloudWorkspace?: { owner: string; repo: string }; cloudProvider: string; onStart: (instructions: string, success?: string, avoid?: string, execution?: 'cloud' | 'companion') => Promise<void> }) {
   const [instructions, setInstructions] = useState('')
   const [success, setSuccess] = useState('')
   const [avoid, setAvoid] = useState('')
@@ -812,6 +815,11 @@ function AskCard({ mode, companionAvailable, onStart }: { mode: ProductMode; com
       setSubmitting(false)
     }
   }
+  const openClaudeWeb = () => {
+    if (!instructions.trim() || !cloudWorkspace) return
+    const params = new URLSearchParams({ prompt: instructions.trim(), repositories: `${cloudWorkspace.owner}/${cloudWorkspace.repo}` })
+    window.open(`https://claude.ai/code?${params.toString()}`, '_blank', 'noopener,noreferrer')
+  }
   return (
     <section className="ask-card">
       <div className="ask-head"><div><span className="eyebrow">Ask Nautilus</span><h2>Describe what you want changed.</h2></div><span className="safe-copy"><ShieldCheck size={15} /> Review before ship</span></div>
@@ -827,7 +835,7 @@ function AskCard({ mode, companionAvailable, onStart }: { mode: ProductMode; com
       </div>}
       {error && <p className="form-error"><AlertCircle size={15} /> {error}</p>}
       {mode === 'live' && <div className="execution-choice" role="group" aria-label="Where should Nautilus run?"><button type="button" className={execution === 'cloud' ? 'selected' : ''} onClick={() => setExecution('cloud')}><Cloud size={15} /><span><strong>Cloud runner <em>Recommended</em></strong><small>Runs while your computer is off</small></span></button><button type="button" className={execution === 'companion' ? 'selected' : ''} onClick={() => setExecution('companion')} disabled={!companionAvailable}><MonitorUp size={15} /><span><strong>Your computer</strong><small>Private local folder; keep it awake</small></span></button></div>}
-      <div className="ask-footer"><p>{mode === 'demo' ? 'This starts a sample task in your browser.' : execution === 'companion' ? 'Private local mode: your prompt waits until your computer wakes.' : 'Cloud mode: Nautilus works from your latest synced project, even while your computer is off.'}</p><button className="primary-button start-task" disabled={!instructions.trim() || submitting} onClick={() => void submit()}>{submitting ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />} Start task</button></div>
+      <div className="ask-footer"><p>{mode === 'demo' ? 'This starts a sample task in your browser.' : execution === 'companion' ? 'Private local mode: your prompt waits until your computer wakes.' : 'Cloud mode: Nautilus works from your latest synced project, even while your computer is off.'}</p><div className="ask-actions"><button className="primary-button start-task" disabled={!instructions.trim() || submitting} onClick={() => void submit()}>{submitting ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />} Start task</button>{cloudProvider === 'anthropic-claude' && cloudWorkspace && <button className="ghost-button claude-web-button" disabled={!instructions.trim() || submitting} onClick={openClaudeWeb}><ExternalLink size={16} /> Use Claude subscription</button>}</div></div>
     </section>
   )
 }
