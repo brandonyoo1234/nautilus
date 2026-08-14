@@ -597,7 +597,7 @@ function WelcomePage({ session, onPair, onSignIn, onDemo }: { session: SessionSt
         <div className="welcome-copy">
           <span className="eyebrow">Your agents. Your code. Anywhere.</span>
           <h1>Ship the next change from your phone.</h1>
-          <p>Nautilus gives Claude, Codex, and your other coding agents a safe inbox for real project work. Send prompts from your phone and let a cloud runner work from your latest synced project while your computer is completely off.</p>
+          <p>Nautilus gives Claude, Codex, and your other coding agents a safe inbox for real project work. Send a plain-English request from your phone; a cloud runner prepares the change while your computer stays completely off.</p>
           <div className="welcome-actions">
             <button className="primary-button" onClick={onSignIn}>Connect a workspace <ArrowRight size={17} /></button>
             <button className="ghost-button" onClick={onPair}>Connect a local folder</button>
@@ -655,7 +655,8 @@ function CloudSetupPage({ onConnected, onSignOut }: { onConnected: (workspace: {
       <div className="setup-progress" aria-label="Setup step 1 of 2"><span className="is-active"><b>1</b><small>Project</small></span><i /><span><b>2</b><small>Agent</small></span></div>
       <span className="eyebrow">Step 1 of 2 · project</span>
       <h1>Choose where to work.</h1>
-      <p>Pick a GitHub project for cloud tasks. Your computer can be asleep because Nautilus works from the latest pushed copy.</p>
+      <p>Pick the project Nautilus should work on remotely. Your computer can stay completely off because the cloud runner uses the latest pushed copy.</p>
+      <div className="setup-mode-callout"><Cloud size={18} /><span><strong>Cloud-first setup</strong><small>Prompt from your phone. Run in the cloud. Review before anything ships.</small></span></div>
       <label className="setup-label" htmlFor="repo-select">Project repository</label>
       <select id="repo-select" value={selected} onChange={(event) => setSelected(event.target.value)} disabled={loading || saving}>
         <option value="">{loading ? 'Loading your repositories…' : repositories.length ? 'Choose a repository' : 'No repositories found'}</option>
@@ -708,7 +709,8 @@ function CloudAgentSetupPage({ workspace, onReady, onSignOut }: { workspace: { o
       <div className="setup-progress" aria-label="Setup step 2 of 2"><span className="is-done"><b>✓</b><small>Project</small></span><i className="is-done" /><span className="is-active"><b>2</b><small>Agent</small></span></div>
       <span className="eyebrow">Step 2 of 2 · agent</span>
       <h1>{workspace.repo}</h1>
-      <p>Choose who does the work. Cloud mode runs while your computer is off; the companion mode uses a subscription already signed in on your computer.</p>
+      <p>Choose the agent that will work in the cloud. Your computer can stay off; Nautilus keeps every change reviewable before it reaches the project.</p>
+      <div className="setup-mode-callout"><ShieldCheck size={18} /><span><strong>Private by design</strong><small>Your credential is stored as an encrypted repository secret and only exposed during the isolated run.</small></span></div>
       <label className="setup-label" htmlFor="provider-select">Coding agent</label>
       <select id="provider-select" value={provider} onChange={(event) => { setProvider(event.target.value); setCredentialType('api-key'); setApiKey(''); setBaseUrl(''); setCustomModel('') }} disabled={saving || loading}>
         {providers.map((item) => <option key={item.id} value={item.id}>{item.name}{item.available ? '' : ' · adapter next'}</option>)}
@@ -823,7 +825,7 @@ function AskCard({ mode, companionAvailable, onStart }: { mode: ProductMode; com
         <label><span>Anything to avoid? <small>Optional</small></span><textarea value={avoid} onChange={(event) => setAvoid(event.target.value)} placeholder="Do not change the desktop layout." /></label>
       </div>}
       {error && <p className="form-error"><AlertCircle size={15} /> {error}</p>}
-      {mode === 'live' && <div className="execution-choice" role="group" aria-label="Where should Nautilus run?"><button type="button" className={execution === 'cloud' ? 'selected' : ''} onClick={() => setExecution('cloud')}><Cloud size={15} /><span><strong>Cloud runner</strong><small>Runs while your computer is off</small></span></button><button type="button" className={execution === 'companion' ? 'selected' : ''} onClick={() => setExecution('companion')} disabled={!companionAvailable}><MonitorUp size={15} /><span><strong>Your computer</strong><small>Local folder; keep it awake</small></span></button></div>}
+      {mode === 'live' && <div className="execution-choice" role="group" aria-label="Where should Nautilus run?"><button type="button" className={execution === 'cloud' ? 'selected' : ''} onClick={() => setExecution('cloud')}><Cloud size={15} /><span><strong>Cloud runner <em>Recommended</em></strong><small>Runs while your computer is off</small></span></button><button type="button" className={execution === 'companion' ? 'selected' : ''} onClick={() => setExecution('companion')} disabled={!companionAvailable}><MonitorUp size={15} /><span><strong>Your computer</strong><small>Private local folder; keep it awake</small></span></button></div>}
       <div className="ask-footer"><p>{mode === 'demo' ? 'This starts a sample task in your browser.' : execution === 'companion' ? 'Private local mode: your prompt waits until your computer wakes.' : 'Cloud mode: Nautilus works from your latest synced project, even while your computer is off.'}</p><button className="primary-button start-task" disabled={!instructions.trim() || submitting} onClick={() => void submit()}>{submitting ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />} Start task</button></div>
     </section>
   )
