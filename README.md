@@ -1,91 +1,94 @@
 # Nautilus
 
-Nautilus lets people ask for a code change from a phone while their computer is off. It works from the latest code already pushed to GitHub, prepares the change in GitHub Actions, shows the frozen patch for review, and only sends it back to GitHub after **Accept update**.
+### Code from your phone—even when your computer is off.
 
-The main interface deliberately uses four plain-language steps:
+Nautilus is a phone-first control surface for coding agents. Pick a GitHub repository, describe the change in plain English, review the generated patch, and publish it as a draft pull request. The laptop is optional: cloud runs work from the latest pushed commit, so a Mac can be closed, asleep, or left at home.
 
-1. Connect code
-2. Ask
-3. Review
-4. Accept update
+**Live demo:** [nautilus-zeta-steel.vercel.app](https://nautilus-zeta-steel.vercel.app) · **Repository:** [github.com/brandonyoo1234/nautilus](https://github.com/brandonyoo1234/nautilus)
 
-Git branches, workflow runs, patch hashes, and draft pull requests remain available under **Technical details**, but they are not required to use the product.
+> Nautilus is an alpha portfolio project, not a production security-audited service. It is intentionally review-first and never writes directly to a default branch.
 
-## Current status
+## What it can do today
 
-This repository contains a cloud-first multi-user alpha plus a backwards-compatible owner pairing flow and an explicit demo mode.
+| Mode | Computer off? | Best for | Credential model |
+| --- | --- | --- | --- |
+| Cloud workspace | Yes | A pushed GitHub project | Your provider API key, stored as a repository secret |
+| Claude Code web handoff | Yes | People with Claude Pro/Max | Official Anthropic web session; Nautilus does not proxy subscription credentials |
+| Local companion | No | Private files and unpushed work | Your already-authorized local Claude Code, Codex CLI, or another coding CLI |
 
-The deployed multi-user path uses GitHub OAuth, encrypted sessions, per-user repository workspaces, and per-workspace provider secrets. The current execution engine is GitHub Actions; a durable database and additional provider adapters are still future production hardening.
+The cloud path is deliberately simple: **Connect → Ask → Review → Accept update**. Technical details such as branches, workflow runs, and patch hashes stay available for developers without being required for a first run.
 
-The first multi-user slice is now scaffolded behind these production variables:
+## Why this project exists
 
-```dotenv
-NAUTILUS_SESSION_SECRET=<long random server secret>
-GITHUB_OAUTH_CLIENT_ID=<GitHub OAuth app client id>
-GITHUB_OAUTH_CLIENT_SECRET=<GitHub OAuth app client secret>
-NAUTILUS_APP_URL=https://your-deployment.example
-GITHUB_OAUTH_CALLBACK_URL=https://your-deployment.example/api/auth-github-callback
+Coding agents are useful while a laptop is open, but travel, battery life, and slow builds create an awkward dependency. Nautilus separates the phone interface from execution and treats Git as the portable source of truth. That led to an important feasibility boundary: a fully powered-off computer cannot run a local agent, so off-device work must run in a cloud worker or in an official provider-hosted session.
+
+## Architecture
+
+```text
+Phone browser / PWA
+        │ HTTPS + signed session
+        ▼
+Vercel API ─────── GitHub OAuth + repository workflows
+        │                          │
+        │                    GitHub Actions runner
+        │                          ├─ read-only generation
+        │                          └─ separately approved publication
+        ▼
+Frozen patch + status events ───► mobile review
 ```
 
-Once configured, **Connect a workspace** signs a person in with GitHub, lists their repositories, lets them choose one, installs the Nautilus workflows with one click, and securely saves their own provider key into that repository's encrypted Actions secrets. Task requests then use that signed-in workspace rather than the owner account.
+The generation job receives a pushed repository snapshot and a user prompt. It cannot push. The review artifact is SHA-256 verified and expires after three days. Only an explicit acceptance can dispatch publication, which may create a `nautilus/*` branch and draft review; it cannot merge, deploy, or modify the default branch.
 
-- The React PWA and protected Vercel API are implemented.
-- The cloud worker is split into pinned GitHub Actions workflows and can run Codex, Claude Code, or any provider exposing an OpenAI-compatible Responses API with the selected user's repository secret. The local companion can run Claude Code, Codex CLI, or any configured coding CLI using its already-authorized local account. Nautilus does not request passwords, browser cookies, or session tokens.
-- The generation worker has read-only repository access and cannot push.
-- Review output is frozen into a three-day, SHA-256-verified patch artifact.
-- Accepting dispatches a separate publication worker with no model key.
-- Publication can only create `nautilus/*` and a draft GitHub review; it never changes the default branch or merges.
-- A bearer pairing code replaces account creation for the owner alpha.
+## Security decisions
 
-External configuration is still required before live mode can run: a private GitHub repository, a repository-scoped GitHub control token, an OpenAI project API key stored as an Actions secret, and a Vercel deployment. Without those, the app stays visibly unpaired and offers the safe demo.
+- GitHub OAuth sessions are encrypted server-side; provider keys remain in the user’s repository Actions secrets.
+- Model credentials are never placed in prompts, logs, patches, or the phone URL.
+- The generation workflow has read-only repository access and publication is a separate no-model-key workflow.
+- Requests have size limits and strict task-state transitions; the app ships CSP, HSTS, and anti-framing headers.
+- The product does not ask for Claude browser cookies, passwords, or subscription tokens. Claude subscription users are handed off to Anthropic’s official Claude Code web experience.
 
-## Local development
+## Run it locally
 
 ```bash
 npm install
 npm run dev
 ```
 
-Full verification:
+Before enabling live mode, configure the Vercel API with `NAUTILUS_SESSION_SECRET`, `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `NAUTILUS_APP_URL`, and `GITHUB_OAUTH_CALLBACK_URL`. The repository workflows and provider secret are installed from the workspace setup flow. The backwards-compatible owner pairing flow is documented in [docs/live-alpha.md](docs/live-alpha.md).
+
+Useful checks:
 
 ```bash
-npm run check
+npm run check       # lint, API typecheck, production build
 npm audit --audit-level=high
 ```
 
-`npm run check` runs frontend linting, API typechecking, and a production build.
+## A two-minute demo
 
-## Live owner-alpha configuration
+1. Open the live demo on a phone or narrow browser window.
+2. Connect a test GitHub repository and choose a provider.
+3. Ask for a small, reversible change such as “add a health-check endpoint and tests.”
+4. Watch the run status, inspect the changed files and frozen patch, then choose **Accept update**.
+5. Open the resulting draft review in GitHub. The default branch remains untouched.
 
-Set these server-side variables in Vercel. Never prefix them with `VITE_`.
+For a Claude Pro/Max user, choose **Use Claude subscription** to open the prompt in Anthropic’s official Claude Code web flow. That session is subscription-backed and can run while the computer is off, but it is managed by Anthropic rather than Nautilus’s native queue.
 
-```dotenv
-NAUTILUS_ACCESS_TOKEN=<long random pairing token>
-GITHUB_CONTROL_TOKEN=<fine-grained token for one repository>
-NAUTILUS_REPOSITORY=owner/repository
-NAUTILUS_GENERATE_WORKFLOW=nautilus-generate.yml
-NAUTILUS_PUBLISH_WORKFLOW=nautilus-publish.yml
-```
+## Project documentation
 
-Add this repository Actions secret:
+- [Product case study](docs/portfolio-case-study.md) — problem framing, decisions, tradeoffs, and future work.
+- [Architecture](docs/architecture.md) — feasibility boundary and production direction.
+- [Cloud-first multi-user design](docs/cloud-first-multi-user.md) — OAuth and workspace model.
+- [Live alpha guide](docs/live-alpha.md) — environment variables, workflows, and API contracts.
+- [Privacy](public/privacy.html) · [Terms](public/terms.html) · [Security](public/security.html)
 
-```text
-OPENAI_API_KEY
-```
+## What I built
 
-The OpenAI key is only available to the read-only generation action. It is not sent to Nautilus, the phone, the artifact, or the publication worker.
+- Designed a review-first workflow that makes a powered-off laptop a non-blocking dependency.
+- Built a responsive PWA and protected API with GitHub OAuth, per-workspace configuration, and clear novice-friendly states.
+- Split code generation from publication so model access and write access are independently scoped.
+- Added immutable patch verification, strict task transitions, request limits, security headers, and honest provider boundaries.
+- Documented the tradeoff between cloud execution, local subscription access, reliability, and user safety.
 
-Pair a device by pasting `NAUTILUS_ACCESS_TOKEN` in the app or opening this once:
+## License
 
-```text
-https://your-deployment.example/#pair=<NAUTILUS_ACCESS_TOKEN>
-```
-
-The URL fragment is saved locally and removed from the visible URL before the app verifies the connected project.
-
-## Important boundary
-
-The cloud runner works while the Mac is asleep or powered off, but it only sees committed and pushed code. For a Claude Pro/Max subscription, run the optional [desktop companion](companion/README.md): it uses the Claude Code login already authorized on that Mac, receives prompts from the phone, and reports results back. The Mac must stay awake for companion tasks.
-
-See [the live alpha guide](docs/live-alpha.md) for setup, API contracts, artifact verification, security boundaries, testing, and the planned GitHub App migration. See [the broader architecture](docs/architecture.md) for the production direction.
-For the deployed GitHub sign-in setup, follow [github-oauth-setup.md](docs/github-oauth-setup.md).
+No open-source license has been selected yet. Until one is added, treat this repository as “all rights reserved.”

@@ -14,16 +14,16 @@ The first product should be a progressive web app. It works on phones, tablets, 
 - Review-first by default. Secrets, destructive commands, pushes, and deploys always require explicit approval.
 - Git is the source of truth. No attempt to manipulate a sleeping laptop.
 
-The implemented owner alpha uses a long random pairing token, a repository-scoped GitHub control token, and two separate GitHub Actions workflows. It is intentionally limited to one trusted owner and one repository. The explicit demo mode remains available without configuration.
+The implemented alpha supports a GitHub-OAuth workspace path plus a backwards-compatible owner pairing flow and an explicit demo mode. Each workspace selects a repository and provider configuration; the generation and publication workflows remain separate.
 
 ## Current capability truth
 
-- **Computer connection:** none. The UI does not remotely control or wake a laptop.
+- **Computer connection:** the cloud path does not remotely control or wake a laptop. The optional local companion is a separate, user-run bridge for local files and requires the computer to be awake.
 - **Laptop fully off:** after a live task is dispatched, GitHub Actions continues in the cloud without the laptop. Demo mode remains browser-only.
 - **Available code:** live mode sees only the selected pushed Git commit. Unsaved files, unpushed commits, local databases, and machine-only secrets are unavailable.
-- **Agent execution:** the configured alpha runs the pinned OpenAI Codex Action in a fresh GitHub-hosted worker with repository read permission and no persisted Git credential.
+- **Agent execution:** the cloud path runs a pinned GitHub-hosted worker using the selected repository’s provider secret. The local companion can invoke Claude Code, Codex CLI, or another configured coding CLI using the user’s existing local authorization. Claude subscription users can also use the official Claude Code web handoff; Nautilus does not proxy subscription credentials.
 - **Review and publication:** generation produces a frozen, verified patch and cannot push. Accepting that exact patch dispatches a separate worker with no model key; it may create only a `nautilus/*` branch and draft GitHub review.
-- **Safety today:** these boundaries are implemented for a trusted single-owner alpha. It is not yet a multi-user security or tenancy model.
+- **Safety today:** the OAuth/workspace path has encrypted sessions, scoped repository workflows, strict task transitions, and review-first publication. It remains an alpha and has not received an independent security audit.
 
 No separate Nautilus password is necessary for an initial GitHub-only product, but authentication is unavoidable for private repositories and pushing. A narrowly scoped GitHub App authorization should serve as identity and repository consent.
 
